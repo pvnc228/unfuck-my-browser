@@ -1,0 +1,3 @@
+[workspace]
+members = ["crates/umb-core", "crates/umb-wasm"]
+resolver = "3"

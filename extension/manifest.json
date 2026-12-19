@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Unfuck My Browser",
+  "version": "0.1.0",
+  "action": { "default_popup": "popup.html" },
+  "options_page": "options.html",
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'"
+  }
+}

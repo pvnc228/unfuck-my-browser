@@ -1,5 +1,9 @@
 # Unfuck My Browser (UMB)
 
+## Publication language
+
+Write all commit subjects and bodies in English. Use English for every document intended for publication, including README files, contributor instructions, the journal, roadmaps, plans, research, specifications, pull requests and release notes. Keep exact test inputs, quoted UI labels and code intact when translating would change their meaning. Before committing or pushing, check the documentation and commit messages for compliance. This rule does not set the language of user conversations or localized product interfaces.
+
 ## Getting started
 
 Before detailed design and P0, check [R0](plans/R0-research.md) status in JOURNAL.md. Complete the research plan first, then use its findings in the relevant stage plans.

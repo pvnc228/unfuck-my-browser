@@ -16,6 +16,15 @@ Reviewed on 19 December 2026. Living guides reflect that date. Target environmen
 - Google, [CSP, Extension Pages Policy](https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy) and [Remote hosted code, What is RHC](https://developer.chrome.com/docs/extensions/develop/migrate/remote-hosted-code). Package JS and WASM locally and allow wasm-unsafe-eval in the extension page policy. Remote WASM also counts as executable code.
 - wasm-bindgen, [Without a Bundler, --target web](https://rustwasm.github.io/docs/wasm-bindgen/examples/without-a-bundler.html). The generator produces an ES module with explicit asynchronous loading. A page example does not prove worker support. Test the actual CLI and TypeScript versions.
 
+<a id="p0-run"></a>
+### P0.R · 19.12.2026
+
+[Static worker imports](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/basics), [action and popup](https://developer.chrome.com/docs/extensions/reference/api/action), [options_page](https://developer.chrome.com/docs/extensions/develop/ui/options-page) and [asynchronous sendResponse](https://developer.chrome.com/docs/extensions/develop/concepts/messaging). These screens and internal messages need no manifest permissions. The module worker statically imports JS. A listener returning true starts loading the local binary asynchronously. CSP restricts other resources to the extension origin. Test the generated glue in Chrome, including disconnection and a missing file.
+
+[Rust str](https://doc.rust-lang.org/std/primitive.str.html#method.chars) can count Unicode scalar values without allocating a string. 👋 is one scalar and two UTF-16 code units. This diagnostic count cannot locate the caret. For the [termination test](#p10), observe target disappearance via CDP Target.getTargets and an increase in performance.timeOrigin. Combine network blocking in a temporary profile with Chrome NetLog and a local WASM request check. DNS blocking alone misses connection attempts.
+
+Experiment on 19 December 2026 with Chrome 159 and Chrome for Testing 156. ServiceWorker.stopWorker can leave the same target ID on restart. Check target absence before the request and a new start time afterwards. NetLog alone missed local events. Enable Network.requestWillBeSent on pages and the worker and verify the packaged WASM request. In wasm-bindgen 0.2.130, `__wbg_init` caches the Promise and clears it on failure. The worker needs no second cache. [Procedure and limitations](../../plans/P0-foundation.md#results).
+
 <a id="p1"></a>
 ## P1 · Tabs
 

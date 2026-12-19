@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "module": "NodeNext",
+    "strict": true,
+    "types": ["chrome"],
+    "rootDir": "extension",
+    "outDir": "dist",
+    "noEmitOnError": true
+  },
+  "include": ["extension/*.ts"]
+}

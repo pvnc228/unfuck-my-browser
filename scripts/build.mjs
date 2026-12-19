@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+process.chdir(fileURLToPath(new URL("../", import.meta.url)));
+const cli = process.env.UMB_BINDGEN || ".tools/bin/wasm-bindgen.exe";
+const generated = "extension/generated";
+for (const path of ["dist", generated]) rmSync(path, { recursive: true, force: true });
+assert.equal(execFileSync(cli, ["--version"], { encoding: "utf8" }).trim(), "wasm-bindgen 0.2.130");
+execFileSync("cargo", ["build", "--locked", "--release", "--target-dir", "target",
+  "--target", "wasm32-unknown-unknown", "-p", "umb-wasm"], { stdio: "inherit" });
+execFileSync(cli, ["target/wasm32-unknown-unknown/release/umb_wasm.wasm",
+  "--target", "web", "--out-dir", generated], { stdio: "inherit" });
+execFileSync(process.execPath, ["node_modules/typescript/bin/tsc"], { stdio: "inherit" });
+
+const assets = ["manifest.json", "popup.html", "options.html", "ui.css",
+  "generated/umb_wasm.js", "generated/umb_wasm_bg.wasm"];
+mkdirSync("dist/generated", { recursive: true });
+for (const file of assets) copyFileSync(join("extension", file), join("dist", file));
+const files = readdirSync("dist", { recursive: true }).map(f => f.replaceAll("\\", "/"));
+assert.deepEqual(files.sort(), [...assets, "generated", "worker.js", "client.js", "ui.js"].sort());
+const manifest = JSON.parse(readFileSync("dist/manifest.json", "utf8"));
+assert.deepEqual(manifest, {
+  manifest_version: 3, name: "Unfuck My Browser", version: "0.1.0",
+  action: { default_popup: "popup.html" }, options_page: "options.html",
+  background: { service_worker: "worker.js", type: "module" },
+  content_security_policy: {
+    extension_pages: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'"
+  }
+});
+for (const file of files.filter(f => /\.(html|js|css)$/.test(f))) {
+  const source = readFileSync(join("dist", file), "utf8");
+  assert.doesNotMatch(source, /(?:https?|wss?):\/\//i);
+  if (file.endsWith(".html")) {
+    assert.deepEqual([...source.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1]), ["ui.css", "ui.js"]);
+  }
+}
+console.log("dist ready");

@@ -1,0 +1,13 @@
+{
+  "name": "unfuck-my-browser",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "cargo test --locked && node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.10",
+    "typescript": "7.1.2"
+  }
+}

@@ -1,0 +1,12 @@
+[package]
+name = "umb-wasm"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+umb-core = { path = "../umb-core" }
+wasm-bindgen = "=0.2.130"

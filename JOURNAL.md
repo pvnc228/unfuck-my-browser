@@ -217,3 +217,13 @@ Collected [P0–P11 sources](docs/research/sources.md), [11 alternatives with SH
 ## 19 December 2026 — R0 follow-up to Pavel’s questions
 
 For P2, see [Ctrl+Z undo](docs/research/alternatives.md#undo) and [why the Italian dictionary loads slowly](docs/research/alternatives.md#italian). Test real editors and an engine without eager form generation. [Store risk](docs/research/findings.md#scope) concerns publication. Packaging unchanged. P0 has yet to start.
+
+## 19 December 2026 — P0 complete
+
+[P0.R decisions and acceptance A–G](plans/P0-foundation.md#results). Run npm.cmd run build to produce UMB 0.1.0 in dist. Popup and settings invoke Rust/WASM through an MV3 worker without permissions or page access. Two builds with clean output, Rust, Node, formatting and Clippy passed. Automated runs in separate installed Chrome 159 and Chrome for Testing 156 profiles passed worker termination, concurrent requests and WASM recovery. No manual run. [Observation limitations](docs/research/sources.md#p0-run).
+
+Next prepare the P1 plan and P1.R. Determine when tab discarding is safe and how to handle unknown input state. P1 product work has yet to start.
+
+## 19 December 2026 — publication language
+
+Pavel requested English for all published documentation and commit messages and authorized rewriting the three initial commits on main. The project instructions now record this rule. The translation preserves technical links, acceptance results and test data. Checked internal links and anchors and compared non-documentation files and link targets in all three trees. P1.R remains next.

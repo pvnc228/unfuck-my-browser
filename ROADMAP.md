@@ -1,6 +1,6 @@
 # Unfuck My Browser — roadmap
 
-Start with [R0 research](plans/R0-research.md). Before detailed design and P0, gather project-wide and feature-specific evidence and examine existing implementations and practices. R0 completed on 19 December 2026. [Findings and open questions](docs/research/findings.md). Next is the P0 plan. MVP implementation has yet to start. See JOURNAL.md for decisions and open questions.
+[R0](plans/R0-research.md) and [P0](plans/P0-foundation.md#results) were completed on 19 December 2026. Next is P1.R, research into tab discarding and deduplication. JOURNAL.md records Pavel’s decisions.
 
 ## 1. MVP for Chromium on Windows
 
