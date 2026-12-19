@@ -1,10 +1,12 @@
 import * as crypt from "./crypto.js";
+import { manage, observe, validateDictionary, type Command, type Dictionary } from "./dictionary.js";
 
 export type Snapshot = { id: string; time: number; windows: string[] };
 export type History<T = Snapshot> = { recent: T[]; protected?: T; pending?: number };
 type Access = { mode: "password"; wrapped: crypt.Wrapped } | { mode: "windows"; blob: string };
 type Vault = {
   version: 1;
+  dictionary?: Awaited<ReturnType<typeof crypt.seal>>;
   keys: crypt.Keys;
   access: Access;
   recovery: Awaited<ReturnType<typeof crypt.seal>>;
@@ -13,7 +15,7 @@ type Vault = {
   launch: string;
 };
 type Record = { vault: Vault; anchor: CryptoKey; tag: string };
-type Request = { action: string; password: string; recovery: string; backup: string; file: string;
+type Request = Command & { action: string; password: string; recovery: string; backup: string; file: string;
   mode: Access["mode"]; idle: number };
 
 export function safeUrl(text: string) {
@@ -33,6 +35,7 @@ function validate(history: History) {
 }
 
 let epoch = 0;
+let typingGeneration = 0;
 let idle = 0;
 let initialized = false;
 let queue = Promise.resolve();
@@ -61,6 +64,8 @@ function writeSession(root: string | null, ticket: number) {
 
 async function lock() {
   epoch++;
+  typingGeneration++;
+  feedback.clear();
   try { writing?.abort(); } catch { /* Already committed. */ }
   retryCapture();
   await writeSession(null, epoch);
@@ -141,6 +146,8 @@ async function activate(record: Record, root: string, ticket: number) {
   check(ticket);
   await writeSession(root, ticket);
   check(ticket);
+  typingGeneration++;
+  feedback.clear();
 }
 
 async function current(record: Record, ticket: number) {
@@ -209,7 +216,58 @@ export async function capture(ticket: number, observe: () => Promise<string[]>) 
   await chrome.storage.session.set({ vaultDigest: digest, captureFailed: false });
 }
 
-async function provision(msg: Request, history: History, ticket: number) {
+const feedback = new Map<string, { word: string; proof: string }>();
+
+async function dictionary(vault: Vault, root: string): Promise<Dictionary> {
+  return validateDictionary(vault.dictionary
+    ? await crypt.open(crypt.decode(root), "dictionary/v1", vault.dictionary)
+    : { mode: "off", entries: [] });
+}
+
+async function storeWords(record: Record, root: string, data: Dictionary, ticket: number) {
+  record.vault.dictionary = await crypt.seal(crypt.decode(root), "dictionary/v1", data);
+  await save(record, ticket);
+}
+
+// A cold dictionary load or queued unlock must not admit input received while locked.
+export function typingAccess() {
+  const generation = typingGeneration;
+  return chrome.storage.session.get("vaultRoot").then(
+    state => state.vaultRoot ? generation : undefined,
+    () => undefined
+  );
+}
+
+// Only the most recent suggestion in a document can receive feedback.
+export function personalize(access: number | undefined, documentId: string, word: string, replacement: string | undefined,
+  proof: string | undefined, reply: (value: unknown) => void) {
+  const fallback = () => reply(proof ? null : { replacement });
+  if (access !== typingGeneration) return fallback();
+  serialize(async ticket => {
+    if (access !== typingGeneration) return fallback();
+    const last = feedback.get(documentId);
+    feedback.delete(documentId);
+    if (proof && (last?.proof !== proof || last.word !== word)) return fallback();
+    const record = await read(ticket);
+    if (!record?.vault.dictionary) return fallback();
+    const root = await current(record, ticket);
+    if (!root) return fallback();
+    const data = await dictionary(record.vault, root);
+    check(ticket);
+    const result = observe(data, word, !!proof);
+    if (result === "skip") return reply(null);
+    if (result !== "save") return fallback();
+    await storeWords(record, root, data, ticket);
+    check(ticket);
+    if (proof || !replacement) return fallback();
+    const token = crypto.randomUUID();
+    if (feedback.size >= 64) feedback.delete(feedback.keys().next().value!);
+    feedback.set(documentId, { word, proof: token });
+    reply({ replacement, proof: token });
+  }, fallback);
+}
+
+async function provision(msg: Request, history: History, ticket: number, words?: Dictionary) {
   validate(history);
   const root = crypt.encode(crypt.random());
   const recovery = msg.recovery;
@@ -225,6 +283,9 @@ async function provision(msg: Request, history: History, ticket: number) {
     history: await encrypted(history, keys.publicKey),
     recovery: await crypt.seal(crypt.decode(recovery), "recovery/v1", root)
   }};
+  if (words !== undefined) {
+    record.vault.dictionary = await crypt.seal(crypt.decode(root), "dictionary/v1", await validateDictionary(words));
+  }
   await active(ticket);
   await save(record, ticket);
   await activate(record, root, ticket);
@@ -237,8 +298,12 @@ async function handle(msg: Request, ticket: number) {
     if (msg.action === "status") return { mode: "none" };
     if (msg.action === "setup") return provision(msg, { recent: [] }, ticket);
     if (msg.action === "import" && msg.file.length <= 32000000) {
-      const history = await crypt.unwrap(msg.backup, "backup/v1", JSON.parse(msg.file));
-      return provision(msg, history, ticket);
+      const file = JSON.parse(msg.file);
+      if (file.version === 2) {
+        const { history, words } = await crypt.unwrap(msg.backup, "backup/v2", file.payload);
+        return provision(msg, history, ticket, words);
+      }
+      return provision(msg, await crypt.unwrap(msg.backup, "backup/v1", file), ticket);
     }
     throw Error("No vault");
   }
@@ -262,6 +327,16 @@ async function handle(msg: Request, ticket: number) {
   } else {
     const root = await current(record, ticket);
     if (!root) throw Error("Locked");
+    if (msg.action === "dictionary") {
+      const data = await dictionary(vault, root);
+      check(ticket);
+      if (msg.op !== "list") {
+        manage(data, msg);
+        await storeWords(record, root, data, ticket);
+        feedback.clear();
+      }
+      return { data };
+    }
     if (msg.action === "idle" && Number.isInteger(msg.idle) && msg.idle >= 0 && msg.idle <= 86400 &&
         (msg.idle === 0 || msg.idle >= 15)) {
       vault.idle = msg.idle;
@@ -271,7 +346,9 @@ async function handle(msg: Request, ticket: number) {
     } else if (msg.action === "export") {
       if (access.mode === "password" && await crypt.unwrap(msg.backup, "root/v1", access.wrapped)
         .then(() => true, () => false)) throw Error("Use a separate password");
-      const file = JSON.stringify(await crypt.wrap(msg.backup, "backup/v1", await unseal(vault, root)));
+      const history = await unseal(vault, root);
+      const words = await dictionary(vault, root);
+      const file = JSON.stringify({ version: 2, payload: await crypt.wrap(msg.backup, "backup/v2", { history, words }) });
       if (file.length > 32000000) throw Error("Backup too large");
       return { file };
     } else throw Error("Unknown action");

@@ -125,7 +125,9 @@ async def password_run(root, pw):
     assert len(recovery) == 44
     plan = await wait_for(page, lambda p: p.get("selected"))
     assert plan["selected"]["windows"] == ["-" + BASE + "a"]
+    words = (await vault(page, "dictionary", op="add", word="Qorvani"))["data"]
     raw = await inspect(page)
+    assert "Qorvani" not in raw
     assert all(value not in raw for value in (PASSWORD, recovery, "umb.invalid"))
     await stop_worker(ctx, page)
     assert (await request(page))["selected"] == plan["selected"]
@@ -188,7 +190,7 @@ async def password_run(root, pw):
     async with page.expect_download() as download:
         await page.locator("#vault-export").click()
     file = (await (await download.value).path()).read_text()
-    assert "umb.invalid" not in file and NEW not in file
+    assert "umb.invalid" not in file and NEW not in file and "Qorvani" not in file
     await vault(page, "lock")
     await inspect(page, "tamper")
     tampered = await inspect(page)
@@ -244,6 +246,31 @@ async def password_run(root, pw):
         "Substitution rejected, simulated idle and pending unlock cancellation",
         flush=True,
     )
+    legacy = root / "legacy"
+    shutil.copytree("dist", legacy / "extension")
+    ctx, _, page = await launch(pw, legacy, unlock=False)
+    old_file = await page.evaluate(
+        """async password => {
+        const c = await import("./crypto.js");
+        return JSON.stringify(await c.wrap(password, "backup/v1", {recent:[]}));
+    }""",
+        BACKUP,
+    )
+    assert (
+        await vault(
+            page,
+            "import",
+            mode="password",
+            password=PASSWORD,
+            recovery=await page.locator("#vault-key").inner_text(),
+            backup=BACKUP,
+            file=old_file,
+        )
+    )["done"]
+    assert (await vault(page, "dictionary", op="list"))["data"] == dict(
+        mode="off", entries=[]
+    )
+    await ctx.close()
     clean = root / "clean"
     shutil.copytree("dist", clean / "extension")
     ctx, _, page = await launch(pw, clean, unlock=False)
@@ -266,6 +293,7 @@ async def password_run(root, pw):
     await page.locator("#vault-import").click()
     await page.locator("#session-preview").wait_for(timeout=15000)
     assert (await request(page))["selected"] == plan["selected"]
+    assert (await vault(page, "dictionary", op="list"))["data"] == words
     assert (await vault(page, "import", **args))["error"]
     await ctx.close()
     print(
@@ -340,6 +368,7 @@ async def windows_run(root, pw):
         await page.locator("#vault-setup").click()
         await page.locator("#session-preview").wait_for(timeout=15000)
         assert (await vault(page, "status"))["mode"] == "windows"
+        words = (await vault(page, "dictionary", op="add", word="Qorvani"))["data"]
         await create(page, "w")
         plan = await wait_for(page, lambda p: p.get("selected"))
         worker = ctx.service_workers[0]
@@ -355,6 +384,7 @@ async def windows_run(root, pw):
         ctx, cdp, page = await launch(pw, root, unlock=False)
         assert (await vault(page, "status"))["unlocked"]
         assert (await request(page))["selected"] == plan["selected"]
+        assert (await vault(page, "dictionary", op="list"))["data"] == words
         await crash(ctx, cdp)
         ctx, _, page = await launch(pw, root, unlock=False)
         assert (await request(page))["selected"] == plan["selected"]

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Unfuck My Browser",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "permissions": ["tabs", "storage", "alarms", "idle"],
   "optional_permissions": ["nativeMessaging"],
   "content_scripts": [{

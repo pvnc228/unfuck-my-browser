@@ -1,3 +1,4 @@
+import { personalize, typingAccess } from "./vault.js";
 import init, { Lexicon } from "./generated/umb_wasm.js";
 
 let loading: Promise<Lexicon> | undefined;
@@ -29,7 +30,18 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     reply(null);
     return false;
   }
+  const id = sender.documentId;
+  if (message.proof !== undefined) {
+    if (!id || typeof message.proof !== "string" || !message.proof) { reply(null); return false; }
+    void typingAccess().then(access => personalize(access, id, word, undefined, message.proof, reply));
+    return true;
+  }
   loading ??= load().catch(error => { loading = undefined; throw error; });
-  loading.then(lex => lex.correct(word) ?? null).then(reply, () => reply(null));
+  Promise.all([loading, typingAccess()]).then(([lex, access]) => {
+    if (lex.known(word)) return reply(null);
+    const replacement = lex.correct(word);
+    if (!id) return reply({ replacement });
+    personalize(access, id, word, replacement, undefined, reply);
+  }).catch(() => reply(null));
   return true;
 });

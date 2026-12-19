@@ -15,21 +15,11 @@ impl Lexicon {
     }
 
     pub fn correct(&self, word: &str) -> Option<String> {
-        let mut letters: Vec<_> = word.chars().collect();
-        let n = letters.len();
-        if !(4..=32).contains(&n)
-            || !letters.iter().all(|c| c.is_alphabetic())
-            || letters[1..].iter().any(|c| !c.is_lowercase())
-            || !(letters
-                .iter()
-                .all(|c| matches!(c, 'а'..='я'|'А'..='Я'|'ё'|'Ё'))
-                || letters
-                    .iter()
-                    .all(|c| matches!(c, 'A'..='Z'|'a'..='z'|'À'..='ÿ'|'Œ'|'œ')))
-            || self.known(word)
-        {
+        if !eligible_word(word) || self.known(word) {
             return None;
         }
+        let mut letters: Vec<_> = word.chars().collect();
+        let n = letters.len();
         if let Some(mapped) = layout(word).filter(|s| self.known(s)) {
             return Some(mapped);
         }
@@ -121,4 +111,35 @@ fn layout_preserves_initial_case_and_rejects_unpaired_keys() {
     assert_eq!(layout("Руддщ").as_deref(), Some("Hello"));
     assert_eq!(layout("ё"), None);
     assert_eq!(layout("aб"), None);
+}
+
+pub fn eligible_word(word: &str) -> bool {
+    let letters: Vec<_> = word.chars().collect();
+    let n = letters.len();
+    (4..=32).contains(&n)
+        && letters.iter().all(|c| c.is_alphabetic())
+        && letters[1..].iter().all(|c| c.is_lowercase())
+        && (letters
+            .iter()
+            .all(|c| matches!(c, 'а'..='я'|'А'..='Я'|'ё'|'Ё'))
+            || letters
+                .iter()
+                .all(|c| matches!(c, 'A'..='Z'|'a'..='z'|'À'..='ÿ'|'Œ'|'œ')))
+}
+
+#[test]
+fn frequency_alone_never_promotes_a_word() {
+    assert_eq!(confidence(0, 0), 0.0);
+    assert_eq!(confidence(u32::MAX, 0), 0.4);
+    assert!(!promote(u32::MAX, 1));
+    assert!(promote(2, 2));
+    assert_eq!(confidence(u32::MAX, u32::MAX), 1.0);
+}
+
+pub fn confidence(seen: u32, reversals: u32) -> f64 {
+    f64::from(seen.min(4) + 3 * reversals.min(2).min(seen)) / 10.0
+}
+
+pub fn promote(seen: u32, reversals: u32) -> bool {
+    confidence(seen, reversals) >= 0.8
 }

@@ -2,12 +2,13 @@
   if (chrome.extension.inIncognitoContext) return;
 
   type Field = HTMLInputElement | HTMLTextAreaElement;
-  type Edit = { host: HTMLElement; node: Field | Text; start: number; end: number; snapshot: string };
+  type Edit = { host: HTMLElement; node: Field | Text; start: number; end: number; snapshot: string; proof?: string };
   let mode = "off";
   let revision = 0;
   let composing = false;
   let pending: { edit: Edit; replacement: string; tip: HTMLElement } | undefined;
   let undo: Edit | undefined;
+  let undoGesture = false;
 
   function cancel() {
     revision++;
@@ -142,6 +143,10 @@
     const host = event.target;
     if (event.inputType === "historyUndo" && last && current(last, true)) {
       select(last.node, last.end, last.end);
+      if (undoGesture && last.proof && host === last.host) {
+        const word = last.snapshot.slice(last.start, last.end - 1);
+        await chrome.runtime.sendMessage({ type: "correct", word, proof: last.proof }).catch(() => {});
+      }
       return;
     }
     if (event.inputType !== "insertText" || event.data !== " " || !allowed(host)) return;
@@ -154,10 +159,12 @@
     const word = match[1];
     const start = end - word.length - 1;
     if (!boundary(host, node, value, start)) return;
-    const edit = { host, node, start, end, snapshot: value };
+    const edit: Edit = { host, node, start, end, snapshot: value };
     const request = revision;
     try {
-      const replacement = await chrome.runtime.sendMessage({ type: "correct", word });
+      const response = await chrome.runtime.sendMessage({ type: "correct", word });
+      const replacement = response?.replacement;
+      edit.proof = response?.proof;
       if (!replacement || request !== revision || !current(edit)) return;
       if (mode === "auto") apply(edit, replacement);
       else suggest(edit, replacement);
@@ -166,6 +173,8 @@
 
   window.addEventListener("keydown", event => {
     if (!event.isTrusted) return;
+    undoGesture = event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey && event.code === "KeyZ";
+    if (undo && !undoGesture && event.key !== "Control") undo.proof = undefined;
     if (pending && event.key === "Tab" && !event.defaultPrevented && !event.isComposing &&
         !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey &&
         pending.tip.isConnected && apply(pending.edit, pending.replacement)) {
@@ -173,10 +182,12 @@
       event.stopImmediatePropagation();
     } else cancel();
   }, true);
-  window.addEventListener("compositionstart", () => { composing = true; cancel(); }, true);
+  window.addEventListener("keyup", () => { undoGesture = false; }, true);
+  window.addEventListener("compositionstart", () => { undo = undefined; composing = true; cancel(); }, true);
   window.addEventListener("compositionend", () => { composing = false; cancel(); }, true);
   for (const name of ["pointerdown", "blur", "paste", "drop", "scroll", "resize", "pagehide"]) {
     window.addEventListener(name, () => {
+      if (undo) undo.proof = undefined;
       if (name === "blur" || name === "pagehide") undo = undefined;
       cancel();
     }, true);

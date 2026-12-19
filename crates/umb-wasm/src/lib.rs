@@ -41,3 +41,18 @@ impl Lexicon {
 pub fn reconcile(saved: Vec<String>, live: Vec<String>) -> Vec<u8> {
     umb_core::sessions::reconcile(&saved, &live)
 }
+
+#[wasm_bindgen]
+pub fn eligible_word(word: &str) -> bool {
+    umb_core::typing::eligible_word(word)
+}
+
+#[wasm_bindgen]
+pub fn confidence(seen: u32, reversals: u32) -> f64 {
+    umb_core::typing::confidence(seen, reversals)
+}
+
+#[wasm_bindgen]
+pub fn promote(seen: u32, reversals: u32) -> bool {
+    umb_core::typing::promote(seen, reversals)
+}

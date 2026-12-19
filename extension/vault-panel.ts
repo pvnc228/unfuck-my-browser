@@ -1,7 +1,8 @@
+import type { Command, Dictionary } from "./dictionary.js";
 import { encode, random } from "./crypto.js";
 import { sessionPanel } from "./session-panel.js";
 
-type Result = { error?: boolean; file?: string; mode: string; unlocked: boolean; idle: number };
+type Result = { data?: Dictionary; error?: boolean; file?: string; mode: string; unlocked: boolean; idle: number };
 
 function request(message: object) {
   return new Promise<Result>((resolve, reject) => {
@@ -24,7 +25,9 @@ export function vaultPanel(popup: boolean) {
   notice.role = "status";
   const controls = document.createElement("div");
   const sessions = document.createElement("div");
-  panel.append(heading, notice, controls, sessions);
+  const words = document.createElement("section");
+  words.id = "dictionary";
+  panel.append(heading, notice, controls, words, sessions);
   document.querySelector("main")!.append(panel);
   let generation = 0;
   function failed() {
@@ -35,6 +38,7 @@ export function vaultPanel(popup: boolean) {
     const version = ++generation;
     controls.replaceChildren();
     sessions.replaceChildren();
+    words.replaceChildren();
     notice.textContent = "";
     const state = await request({ action: "status" });
     const { captureFailed } = await chrome.storage.session.get("captureFailed");
@@ -123,6 +127,7 @@ export function vaultPanel(popup: boolean) {
         return { ...await credentials(), file: await selected.text(), backup: backup.value };
       });
     } else if (!state.unlocked) {
+      hint("Личный словарь закрыт. Обучение приостановлено.");
       hint("Запись зашифрованных снимков продолжается. Автовыгрузка приостановлена.");
       const password = field("password", windows ? "Новый мастер-пароль для восстановления" :
         "Мастер-пароль или новый при восстановлении");
@@ -142,8 +147,10 @@ export function vaultPanel(popup: boolean) {
       idle.value = String(state.idle);
       button("idle", "Сохранить таймер", () => ({ idle: idle.valueAsNumber }));
       const backup = field("backup", "Отдельный пароль копии · от 12 символов");
+      hint("В копию входят сеансы и личный словарь, включая кандидатов и режим обучения.");
       button("export", "Скачать зашифрованную копию", () => ({ backup: backup.value }));
       sessionPanel(sessions);
+      void dictionaryPanel(words, () => version === generation);
     }
   }
   chrome.storage.session.onChanged.addListener(changes => {
@@ -151,4 +158,67 @@ export function vaultPanel(popup: boolean) {
     if (changes.captureFailed?.newValue) notice.textContent = "Последний снимок не сохранён.";
   });
   void render().catch(failed);
+}
+
+async function dictionaryPanel(panel: HTMLElement, current: () => boolean) {
+  const title = document.createElement("h2");
+  title.textContent = "Личный словарь";
+  const hint = document.createElement("p");
+  hint.textContent = "Обучение сохраняет неизвестные слова из обычных полей на всех сайтах в зашифрованном хранилище. В авторежиме слово добавится после двух отмен замены. Исключения действуют и при выключенном обучении.";
+  const status = document.createElement("p");
+  status.role = "status";
+  const controls = document.createElement("div");
+  panel.append(title, hint, status, controls);
+  let busy = false;
+  function button(label: string, command: () => Command) {
+    const b = document.createElement("button");
+    b.textContent = label;
+    b.onclick = () => void run(command());
+    return b;
+  }
+  async function run(command: Command) {
+    if (busy || !current()) return;
+    busy = true;
+    controls.inert = true;
+    status.textContent = "";
+    try {
+      const { data } = await request({ action: "dictionary", ...command });
+      if (!current() || !data) return;
+      const label = document.createElement("label");
+      const mode = document.createElement("select");
+      mode.id = "learning";
+      mode.add(new Option("Выключено", "off"));
+      mode.add(new Option("С подтверждением", "confirm"));
+      mode.add(new Option("Автоматически", "auto"));
+      mode.dataset.saved = mode.value = data.mode;
+      mode.onchange = () => void run({ op: "mode", learning: mode.value as Dictionary["mode"] });
+      label.append("Обучение ", mode);
+      const word = document.createElement("input");
+      word.id = "new-word";
+      word.autocomplete = "off";
+      word.spellcheck = false;
+      word.setAttribute("aria-label", "Новое исключение");
+      word.placeholder = "4–32 буквы, с учётом регистра";
+      const entries = document.createElement("ul");
+      for (const e of data.entries.slice().reverse()) {
+        const row = document.createElement("li");
+        row.append(e.word + (e.accepted ? " · исключение" : " · кандидат") +
+          " · вводов " + e.seen + " · отмен " + e.reversals + " · оценка " + e.score.toFixed(1));
+        if (!e.accepted) row.append(button("Подтвердить", () => ({ op: "add", word: e.word })));
+        row.append(button("Удалить", () => ({ op: "remove", word: e.word })));
+        entries.append(row);
+      }
+      controls.replaceChildren(label, word, button("Добавить", () => ({ op: "add", word: word.value.trim() })),
+        button("Обновить", () => ({ op: "list" })), entries);
+      if (data.entries.length === 512) status.textContent = "Достигнут лимит. Новые слова вытесняют старых кандидатов.";
+    } catch {
+      const mode = controls.querySelector("select");
+      if (mode) mode.value = mode.dataset.saved ?? "off";
+      status.textContent = "Не удалось обновить словарь. Проверьте доступ, лимит и слово (4–32 буквы одного алфавита, заглавная только первая).";
+    } finally {
+      controls.inert = false;
+      busy = false;
+    }
+  }
+  await run({ op: "list" });
 }
