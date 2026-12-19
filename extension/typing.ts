@@ -65,6 +65,50 @@
     return true;
   }
 
+  // Prepare only Chrome's local model. The isolated script never prompts it.
+  type LocalModel = {
+    availability(options: object): Promise<string>;
+    create(options: object): Promise<{ destroy(): void }>;
+  };
+  let preparing = false;
+  window.addEventListener("focusin", event => {
+    const api = (globalThis as { LanguageModel?: LocalModel }).LanguageModel;
+    const host = event.target;
+    if (!api || preparing || !event.isTrusted || !document.hasFocus() ||
+        !(host instanceof HTMLElement) || !allowed(host, true)) return;
+    const url = location.href;
+    const port = chrome.runtime.connect({ name: "prepare-model" });
+    const controller = new AbortController();
+    preparing = true;
+    function stop() {
+      if (controller.signal.aborted) return;
+      controller.abort();
+      preparing = false;
+      port.disconnect();
+    }
+    const signal = controller.signal;
+    port.onDisconnect.addListener(stop);
+    host.addEventListener("focusout", stop, { once: true, signal });
+    window.addEventListener("pagehide", stop, { once: true, signal });
+    document.addEventListener("visibilitychange", stop, { once: true, signal });
+    port.onMessage.addListener(async language => {
+      const languages = [{ type: "text", languages: [language] }];
+      const options = { expectedInputs: languages, expectedOutputs: languages };
+      try {
+        if (signal.aborted || location.href !== url || !allowed(host, true) ||
+            await api.availability(options) !== "available" ||
+            signal.aborted || location.href !== url || !allowed(host, true)) return stop();
+        const session = await api.create({ ...options, signal });
+        session.destroy();
+        if (signal.aborted) return;
+        port.postMessage("ready");
+        // The worker closes the port after the cold-start interval.
+      } catch {
+        stop();
+      }
+    });
+  }, true);
+
   let lastField: WeakRef<HTMLElement> | undefined;
   let fieldId = "";
   chrome.runtime.onMessage.addListener((message, sender, reply) => {

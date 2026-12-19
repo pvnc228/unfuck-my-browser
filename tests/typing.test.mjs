@@ -42,8 +42,22 @@ test("excluded fields do not read text or send messages, including incognito and
   const handlers = {};
   const requests = [];
   let reads = 0;
+  let connects = 0;
+  let authorize, disconnect, resolveSession, creation;
+  let destroyed = 0;
+  const connect = ({ name }) => {
+    assert.equal(name, "prepare-model");
+    connects++;
+    return {
+      onMessage: { addListener(fn) { authorize = fn; } },
+      onDisconnect: { addListener(fn) { disconnect = fn; } },
+      disconnect() {},
+      postMessage(data) { assert.equal(data, "ready"); }
+    };
+  };
   class Input {
     type = "text";
+    addEventListener(name, fn) { handlers[name] = fn; }
     name = "";
     isConnected = true;
     selectionStart = 7;
@@ -55,9 +69,17 @@ test("excluded fields do not read text or send messages, including incognito and
   }
   const field = new Input();
   const context = {
+    AbortController,
+    LanguageModel: {
+      availability: async () => "available",
+      create(options) {
+        creation = options;
+        return new Promise(resolve => { resolveSession = () => resolve({ destroy() { destroyed++; } }); });
+      }
+    },
     chrome: {
       extension: { inIncognitoContext: true },
-      runtime: { id: "test", onMessage: { addListener(fn) { handlers.draft = fn; } }, sendMessage(message) { requests.push(message); } },
+      runtime: { id: "test", connect, onMessage: { addListener(fn) { handlers.draft = fn; } }, sendMessage(message) { requests.push(message); } },
       storage: { local: { get: async () => ({ mode: "tab" }), onChanged: { addListener() {} } } }
     },
     document: {
@@ -74,9 +96,13 @@ test("excluded fields do not read text or send messages, including incognito and
   runInNewContext(script, context);
   await new Promise(resolve => setImmediate(resolve));
   const event = new context.InputEvent();
-  const preview = () => handlers.draft({ type: "draft", url: context.location.href }, { id: "test" }, result => {
-    assert.equal(result, null);
-  });
+  const focus = () => handlers.focusin({ target: field, isTrusted: true });
+  const preview = () => {
+    focus();
+    handlers.draft({ type: "draft", url: context.location.href }, { id: "test" }, result => {
+      assert.equal(result, null);
+    });
+  };
   for (field.type of ["password", "tel", "email", "number"]) { preview(); await handlers.input(event); }
   field.type = "text";
   for (field.name of ["pin", "otp", "cc-number", "iban", "terminal", "cm-editor", "password"]) {
@@ -94,6 +120,32 @@ test("excluded fields do not read text or send messages, including incognito and
   context.location.href = "http://localhost/";
   event.inputType = "insertFromPaste";
   await handlers.input(event);
+  assert.equal(reads, 0);
+  assert.equal(requests.length, 0);
+  assert.equal(connects, 0);
+  handlers.focusin({ target: field, isTrusted: false });
+  assert.equal(connects, 0);
+  for (const reason of ["field", "lock", "success"]) {
+    focus();
+    focus();
+    const pending = authorize("en");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(Object.keys(creation).sort(), ["expectedInputs", "expectedOutputs", "signal"]);
+    assert.equal(creation.expectedInputs[0].languages[0], "en");
+    if (reason === "field") handlers.focusout({ target: field });
+    if (reason === "lock") disconnect();
+    assert.equal(creation.signal.aborted, reason !== "success");
+    resolveSession();
+    await pending;
+    if (reason === "success") disconnect();
+  }
+  assert.equal(connects, 3);
+  assert.equal(destroyed, 3);
+  context.LanguageModel.availability = async () => "downloadable";
+  creation = null;
+  focus();
+  await authorize("en");
+  assert.equal(creation, null);
   assert.equal(reads, 0);
   assert.equal(requests.length, 0);
   event.inputType = "insertText";

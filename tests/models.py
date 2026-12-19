@@ -74,7 +74,7 @@ async def run(root, pw):
         field = page.locator("textarea")
         await field.fill("Hello sk-test_example")
         await field.focus()
-        await ctx.service_workers[0].evaluate("chrome.action.openPopup()")
+        await options.evaluate("chrome.action.openPopup()")
         popup = await attach("popup.html")
 
         async def click(name):
@@ -219,7 +219,7 @@ async def missing_grant(root, pw):
         await page.goto(BASE + "draft")
         await page.evaluate("document.body.innerHTML='<textarea></textarea>'")
         await page.locator("textarea").fill("ordinary draft")
-        await ctx.service_workers[0].evaluate("chrome.action.openPopup()")
+        await options.evaluate("chrome.action.openPopup()")
         popup = await attach("popup.html")
         await evaluate(popup, "document.querySelector('#ai-preview').click()")
         async with asyncio.timeout(5):
@@ -237,9 +237,130 @@ async def missing_grant(root, pw):
         await ctx.close()
 
 
+async def preparation(root, pw):
+    """Instrument only the disposable isolated world. No model or API grant needed."""
+    package = root / "extension"
+    shutil.copytree("dist", package)
+    with (package / "typing.js").open("a", encoding="utf-8") as script:
+        script.write("""
+;(() => {
+  const state = () => document.documentElement.dataset;
+  const connect = chrome.runtime.connect.bind(chrome.runtime);
+  chrome.runtime.connect = options => {
+    const port = connect(options);
+    if (options.name === "prepare-model") {
+      port.onDisconnect.addListener(() => state().closed = "yes");
+    }
+    return port;
+  };
+  Object.defineProperty(globalThis, "LanguageModel", { value: {
+    availability: async () => { state().checked = "yes"; return "available"; },
+    create: ({signal}) => new Promise(resolve => {
+      state().started = "yes";
+      signal.addEventListener("abort", () => {
+        state().aborted = "yes";
+        resolve({destroy() { state().destroyed = "yes"; }});
+      });
+    })
+  }});
+})();
+""")
+    ctx, cdp, options = await launch(pw, root)
+    try:
+        _, close_popup, attach, evaluate = remote(
+            cdp, options.url.removesuffix("options.html"), []
+        )
+        page = await ctx.new_page()
+        page.set_default_timeout(5000)
+        await page.goto(BASE + "warm")
+        await page.evaluate(
+            "document.body.innerHTML='<textarea></textarea><input type=password>'"
+        )
+
+        async def configure(mode="allow", sites="umb.invalid", kind="builtin"):
+            saved = await options.evaluate(
+                """([mode,sites,kind]) => new Promise(resolve => {
+                const port = chrome.runtime.connect({name:'models'});
+                port.onMessage.addListener(msg => {port.disconnect();resolve(msg.saved)});
+                port.postMessage({action:'save',config:{kind,mode,sites,model:'en',key:'',
+                    base:kind==='ollama'?'http://127.0.0.1:11434':''}});
+            })""",
+                [mode, sites, kind],
+            )
+            assert saved
+
+        async def focus(allowed):
+            await page.evaluate("""() => {
+                document.querySelector('input').focus();
+                const data = document.documentElement.dataset;
+                for (const key of Object.keys(data)) delete data[key];
+                document.querySelector('textarea').focus();
+            }""")
+            await page.locator(
+                "html[data-started]" if allowed else "html[data-closed]"
+            ).wait_for()
+            if not allowed:
+                assert await page.locator("html").get_attribute("data-checked") is None
+
+        async def cancelled():
+            await page.locator("html[data-aborted][data-destroyed]").wait_for()
+
+        await focus(False)
+        await configure(kind="ollama")
+        await focus(False)
+        await configure(sites="other.invalid")
+        await focus(False)
+        await configure()
+        await focus(True)
+        await page.locator("input").focus()
+        await cancelled()
+        await page.locator("textarea").evaluate(
+            "el => el.value='Hello sk-test_example'"
+        )
+        await focus(True)
+        await options.evaluate("chrome.action.openPopup()")
+        popup = await attach("popup.html")
+        await evaluate(popup, "document.querySelector('#ai-preview').click()")
+        async with asyncio.timeout(5):
+            while not await evaluate(
+                popup,
+                "document.querySelector('#model-popup p').textContent.includes('Подготавливаем')",
+            ):
+                await asyncio.sleep(0.05)
+        assert await evaluate(
+            popup,
+            "document.querySelector('#ai-send').hidden && document.querySelector('pre').textContent === 'Hello [REDACTED]'",
+        )
+        await configure(mode="off")
+        await cancelled()
+        async with asyncio.timeout(5):
+            while not await evaluate(
+                popup, "!document.querySelector('#ai-preview').disabled"
+            ):
+                await asyncio.sleep(0.05)
+        assert await evaluate(
+            popup,
+            "document.querySelector('#ai-send').hidden && !document.querySelector('pre').textContent",
+        )
+        await close_popup(popup, options)
+        await page.bring_to_front()
+        await focus(False)
+        await configure()
+        await focus(True)
+        await vault(options, "lock")
+        await cancelled()
+        await focus(False)
+        print(
+            "Simulated preparation in Chrome: provider, site, field change, Offline and lock passed"
+        )
+    finally:
+        await ctx.close()
+
+
 async def main():
     with tempfile.TemporaryDirectory(prefix="umb-model-") as directory:
         async with async_playwright() as pw:
+            await preparation(Path(directory) / "preparation", pw)
             await missing_grant(Path(directory) / "optional", pw)
             await run(Path(directory), pw)
 

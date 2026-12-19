@@ -30,10 +30,63 @@ async function source() {
   return { id: tab.id, url, host: parsed.hostname };
 }
 
+let preparing: Promise<void> | undefined;
+let prepared: { signal: AbortSignal; until: number } | undefined;
+
+function prepare(port: chrome.runtime.Port) {
+  const sender = port.sender;
+  if (preparing || (prepared && !prepared.signal.aborted && performance.now() < prepared.until) ||
+      sender?.id !== chrome.runtime.id || !sender.tab || sender.tab.incognito ||
+      sender.frameId !== 0 || !sender.documentId || !/^https?:/.test(sender.url ?? "")) return port.disconnect();
+
+  const tabId = sender.tab.id;
+  const lifetime = new AbortController();
+  const stopped = lifetime.signal;
+  function finish() {
+    if (stopped.aborted) return;
+    lifetime.abort();
+    preparing = undefined;
+    port.disconnect();
+  }
+  preparing = new Promise(resolve => stopped.addEventListener("abort", () => resolve()));
+  port.onDisconnect.addListener(finish);
+  const timeout = setTimeout(finish, 15000);
+  stopped.addEventListener("abort", () => clearTimeout(timeout));
+  serialize(async ticket => {
+    // Background focus must never initiate a Windows unlock.
+    if (stopped.aborted || !(await chrome.storage.session.get("vaultRoot")).vaultRoot) return finish();
+    check(ticket);
+    const { value, signal } = await modelAccess(ticket);
+    if (value?.kind !== "builtin" || value.mode === "off") return finish();
+    await init();
+    const { id, url, host } = await source();
+    check(ticket);
+    if (stopped.aborted || id !== tabId || url !== sender.url ||
+        !admits(value.mode, host, value.sites)) return finish();
+    signal.addEventListener("abort", finish, { once: true, signal: stopped });
+    const started = performance.now();
+    port.onMessage.addListener(message => {
+      if (message === "ready" && !stopped.aborted && !signal.aborted) {
+        const elapsed = performance.now() - started;
+        prepared = { signal, until: performance.now() + 30000 };
+        // Chrome may resolve cold creation before it can process context. See P6.R.
+        if (elapsed > 1000 && elapsed < 12000) {
+          const settle = setTimeout(finish, 12000 - elapsed);
+          stopped.addEventListener("abort", () => clearTimeout(settle));
+          return;
+        }
+      }
+      finish();
+    });
+    port.postMessage(value.model);
+  }, finish);
+}
+
 type Approval = { id: number; url: string; field: string; digest: string; signal: AbortSignal };
 
 chrome.runtime.onConnect.addListener(port => {
   const sender = port.sender;
+  if (port.name === "prepare-model") return prepare(port);
   const popup = sender?.url === chrome.runtime.getURL("popup.html");
   if (port.name !== "models" || sender?.id !== chrome.runtime.id || sender.tab?.incognito ||
       (!popup && (sender.url !== chrome.runtime.getURL("options.html") || sender.frameId !== 0))) return;
@@ -90,8 +143,18 @@ chrome.runtime.onConnect.addListener(port => {
     if (!sending) {
       approval = { id, url, field: draft.field, digest, signal };
       signal.addEventListener("abort", failed, { once: true, signal: lifetime.signal });
-      return reply({ text, host, target: destination?.href ?? "Chrome", model: config.model,
-        builtin: !destination, masked: text !== draft.text });
+      const preview = { text, host, target: destination?.href ?? "Chrome", model: config.model,
+        builtin: !destination, masked: text !== draft.text };
+      if (!destination && preparing) {
+        reply({ ...preview, preparing: true });
+        // Do not block lock, settings or session capture while the model loads.
+        const pending = approval;
+        void preparing.then(() => {
+          if (approval === pending && !signal.aborted) reply(preview);
+        });
+        return;
+      }
+      return reply(preview);
     }
     if (prior!.digest !== digest || prior!.field !== draft.field) throw Error();
     if (!destination) return reply({ prompt: text });

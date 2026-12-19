@@ -116,6 +116,10 @@ export function modelPopup(panel: HTMLElement) {
       body.textContent = msg.text;
       status.textContent = msg.host + " → " + msg.target + " · " + msg.model +
         (msg.masked ? " · Возможный секрет скрыт до конца текста." : "") + " Проверьте текст перед отправкой.";
+      if (msg.preparing) {
+        status.textContent += " Подготавливаем модель Chrome…";
+        return;
+      }
       if (msg.builtin) {
         const api = (globalThis as { LanguageModel?: LanguageModel }).LanguageModel;
         const languages = [{ type: "text", languages: [msg.model] }];
