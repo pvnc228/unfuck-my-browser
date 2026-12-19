@@ -123,10 +123,10 @@ cargo clippy --all-targets --all-features --locked -- -D warnings
 
 For a manual run, open chrome://extensions in a separate profile, enable Developer mode and load dist as an unpacked extension. Open Unfuck My Browser from Extensions. Select Check (Проверить), then Settings (Настройки) and Check again. Expect 3 and 8. To test cold startup, stop the extension worker in chrome://serviceworker-internals and repeat from settings.
 
-Automation uses Python 3.13, an interactive Windows desktop and two separate runs. The second command tests installed Chrome. The third accepts the full Chrome for Testing chrome.exe path. The script creates and removes temporary profiles and dist copies. Keep window focus unchanged during the run.
+Automation uses Python 3.13 and [headless Chrome](../docs/research/alternatives.md#p2-headless). The second command tests installed Chrome via the debugging pipe. The third accepts the full Chrome for Testing chrome.exe path and loads the extension with launch flags. Both runs use temporary profiles and disposable dist copies. Neither requires a folder picker or desktop interaction.
 
 ~~~powershell
-python -m pip install playwright==1.64.1 pywin32==311
+python -m pip install playwright==1.64.1
 python tests/chrome.py
 python tests/chrome.py "C:\path\to\chrome-win64\chrome.exe"
 ~~~

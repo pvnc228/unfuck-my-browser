@@ -11,56 +11,6 @@ import tempfile
 from playwright.async_api import async_playwright
 
 
-async def install(page, package, cdp):
-    import win32gui
-    import win32process
-
-    pid = next(
-        p["id"]
-        for p in (await cdp.send("SystemInfo.getProcessInfo"))["processInfo"]
-        if p["type"] == "browser"
-    )
-    await page.goto("chrome://extensions/")
-    toggle = page.locator("#devMode")
-    if not await toggle.evaluate("el => el.checked"):
-        await toggle.click()
-    await page.locator("#loadUnpacked").click()
-    for _ in range(100):
-        dialogs = []
-        win32gui.EnumWindows(
-            lambda h, _: (
-                dialogs.append(h)
-                if (
-                    win32gui.GetWindow(h, 4)
-                    and win32process.GetWindowThreadProcessId(win32gui.GetWindow(h, 4))[1] == pid
-                    and win32gui.GetClassName(h) == "#32770"
-                    and win32gui.IsWindowVisible(h)
-                )
-                else None
-            ),
-            None,
-        )
-        if len(dialogs) == 1:
-            dialog = dialogs[0]
-            edits = []
-            win32gui.EnumChildWindows(
-                dialog,
-                lambda h, _: (
-                    edits.append(h)
-                    if win32gui.GetClassName(h) == "Edit" and win32gui.IsWindowVisible(h)
-                    else None
-                ),
-                None,
-            )
-
-            if len(edits) == 1:
-                win32gui.SendMessage(edits[0], 12, 0, str(package))
-                win32gui.PostMessage(dialog, 273, 1, 0)
-                return
-        await asyncio.sleep(0.1)
-    raise RuntimeError("Chrome folder picker unavailable")
-
-
 async def run(root):
     package = root / "extension"
     shutil.copytree("dist", package)
@@ -74,12 +24,15 @@ async def run(root):
     testing = len(sys.argv) > 1
     if testing:
         args += [f"--disable-extensions-except={package}", f"--load-extension={package}"]
+    else:
+        # Only the disposable browser uses this switch and Playwright's private pipe.
+        args.append("--enable-unsafe-extension-debugging")
     async with async_playwright() as pw:
         ctx = await pw.chromium.launch_persistent_context(
             root / "profile",
             executable_path=sys.argv[1] if testing else None,
             channel=None if testing else "chrome",
-            headless=False,
+            headless=True,
             ignore_default_args=["--disable-extensions"],
             args=args,
         )
@@ -88,12 +41,14 @@ async def run(root):
             page = ctx.pages[0]
             cdp = await ctx.browser.new_browser_cdp_session()
             if not testing:
-                await install(page, package, cdp)
+                loaded = await cdp.send("Extensions.loadUnpacked", {"path": str(package)})
             worker = next(iter(ctx.service_workers), None) or await ctx.wait_for_event(
                 "serviceworker", timeout=8000
             )
             base = worker.url.removesuffix("worker.js")
             assert base.startswith("chrome-extension://")
+            if not testing:
+                assert base == f"chrome-extension://{loaded['id']}/"
             await ctx.set_offline(True)
             requests = []
             ctx.on("request", lambda r: requests.append(r.url))
@@ -106,6 +61,12 @@ async def run(root):
                         if bool(found) == present:
                             return found
                         await asyncio.sleep(0.05)
+
+            async def close_popup(popup, options):
+                # Headless Chrome can keep the popup alive when a tab takes focus.
+                await evaluate(popup, "setTimeout(() => window.close(), 0); true")
+                await options.bring_to_front()
+                await target("popup.html", False)
 
             async def attach(path):
                 tid = await target(path)
@@ -193,7 +154,7 @@ async def run(root):
             page = next(p for p in ctx.pages if p.url == base + "options.html")
             await page.wait_for_url(base + "options.html")
             await attach("options.html")
-            await target("popup.html", False)
+            await close_popup(popup, page)
             await page.wait_for_function("document.hasFocus()")
             await page.keyboard.press("Tab")
             assert await page.evaluate(
@@ -259,8 +220,7 @@ async def run(root):
             await focus(popup, "run")
             await key(popup, "Enter")
             assert await evaluate(popup, "document.querySelector('output').dataset.state") == "pending"
-            await page.bring_to_front()
-            await target("popup.html", False)
+            await close_popup(popup, page)
             await debugger("Debugger.resume")
             await debugger("Debugger.disable")
             await page.evaluate("chrome.action.openPopup()")
@@ -272,8 +232,7 @@ async def run(root):
             async with asyncio.timeout(6):
                 while not await evaluate(popup, "document.querySelector('output').innerText.endsWith('3')"):
                     await asyncio.sleep(0.05)
-            await page.bring_to_front()
-            await target("popup.html", False)
+            await close_popup(popup, page)
             print("E: invalid message rejected, popup closed pending, reopened successfully")
 
             manager = await ctx.new_page()
