@@ -1,3 +1,4 @@
+import { modelPopup } from "./model-panel.js";
 import { vaultPanel } from "./vault-panel.js";
 import { address, keys, settings } from "./settings.js";
 import { check } from "./client.js";
@@ -143,3 +144,5 @@ async function copies() {
 setup().catch(failed);
 
 vaultPanel(!!options);
+
+if (options) modelPopup(input("model-popup"));

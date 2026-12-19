@@ -6,6 +6,7 @@ export type History<T = Snapshot> = { recent: T[]; protected?: T; pending?: numb
 type Access = { mode: "password"; wrapped: crypt.Wrapped } | { mode: "windows"; blob: string };
 type Vault = {
   version: 1;
+  model?: Awaited<ReturnType<typeof crypt.seal>>;
   dictionary?: Awaited<ReturnType<typeof crypt.seal>>;
   keys: crypt.Keys;
   access: Access;
@@ -64,6 +65,7 @@ function writeSession(root: string | null, ticket: number) {
 
 async function lock() {
   epoch++;
+  invalidateModels();
   typingGeneration++;
   feedback.clear();
   try { writing?.abort(); } catch { /* Already committed. */ }
@@ -404,4 +406,26 @@ export async function canDiscard() {
     return true;
   }
   return !await database();
+}
+
+let access = new AbortController();
+function invalidateModels() {
+  access.abort();
+  access = new AbortController();
+}
+
+export async function modelAccess(ticket: number, update?: unknown) {
+  const record = await read(ticket);
+  if (!record) throw Error("No vault");
+  const root = await current(record, ticket);
+  if (!root) throw Error("Locked");
+  const raw = crypt.decode(root);
+  if (update !== undefined) {
+    record.vault.model = await crypt.seal(raw, "model/v1", update);
+    await save(record, ticket);
+    invalidateModels();
+  }
+  const value = record.vault.model && await crypt.open(raw, "model/v1", record.vault.model);
+  check(ticket);
+  return { value, signal: access.signal };
 }

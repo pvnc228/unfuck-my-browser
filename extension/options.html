@@ -41,6 +41,37 @@
     <footer>
       <button id="run">Проверить</button>
     </footer>
+    <template id="model-settings">
+      <h2>Модель</h2>
+      <p>Только по запросу из меню расширения. Настройки модели и ключ не входят в резервную копию.</p>
+      <label>Доступ
+        <select id="ai-mode">
+          <option value="off">Без модели</option>
+          <option value="allow">Только сайты из списка</option>
+          <option value="deny">Все сайты, кроме списка</option>
+        </select>
+      </label>
+      <label>Общий список · точные имена сайтов без портов, через пробел
+        <textarea id="ai-sites" maxlength="8192" placeholder="example.org"></textarea>
+      </label>
+      <label>Провайдер
+        <select id="ai-kind">
+          <option value="openai">OpenAI / совместимый API</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="gemini">Google Gemini</option>
+          <option value="ollama">Ollama</option>
+          <option value="llama">llama.cpp</option>
+          <option value="builtin">Chrome · встроенная модель</option>
+        </select>
+      </label>
+      <label>Базовый адрес API<input id="ai-base" autocomplete="off"></label>
+      <label>Модель · для Chrome укажите код языка<input id="ai-model" autocomplete="off"></label>
+      <label>Ключ API<input id="ai-key" type="password" autocomplete="new-password"></label>
+      <label><input id="ai-forget" type="checkbox"> Удалить сохранённый ключ</label>
+      <p>Доверяйте только проверенным адресам. Сервер получит текст и ключ. Даже локальный сервер может передавать данные дальше.</p>
+      <button id="ai-save" disabled>Сохранить модель</button>
+      <p id="ai-status" role="status"></p>
+    </template>
   </main>
 </body>
 </html>

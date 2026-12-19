@@ -11,6 +11,65 @@ import tempfile
 from playwright.async_api import async_playwright
 
 
+def remote(cdp, base, requests):
+    async def target(path, present=True):
+        async with asyncio.timeout(6):
+            while True:
+                targets = (await cdp.send("Target.getTargets"))["targetInfos"]
+                found = next((t["targetId"] for t in targets if t["url"] == base + path), None)
+                if bool(found) == present:
+                    return found
+                await asyncio.sleep(0.05)
+
+    async def close_popup(popup, options):
+        # Headless Chrome can keep the popup alive when a tab takes focus.
+        await evaluate(popup, "setTimeout(() => window.close(), 0); true")
+        await options.bring_to_front()
+        await target("popup.html", False)
+
+    async def attach(path):
+        tid = await target(path)
+        sid = (await cdp.send("Target.attachToTarget", {"targetId": tid}))["sessionId"]
+        pending = {}
+
+        def receive(event):
+            if event["sessionId"] != sid:
+                return
+            msg = json.loads(event["message"])
+            if msg.get("method") == "Network.requestWillBeSent":
+                requests.append(msg["params"]["request"]["url"])
+            if "id" in msg:
+                pending[msg["id"]].set_result(msg)
+
+        cdp.on("Target.receivedMessageFromTarget", receive)
+
+        async def send(method, **params):
+            n = len(pending) + 1
+            pending[n] = asyncio.get_running_loop().create_future()
+            await cdp.send(
+                "Target.sendMessageToTarget",
+                {
+                    "sessionId": sid,
+                    "message": json.dumps({"id": n, "method": method, "params": params}),
+                },
+            )
+            result = await asyncio.wait_for(pending[n], 5)
+            assert "error" not in result, result
+            return result["result"]
+
+        await send("Network.enable")
+        return send
+
+    async def evaluate(send, expression):
+        result = await send(
+            "Runtime.evaluate", expression=expression, returnByValue=True, awaitPromise=True
+        )
+        assert "exceptionDetails" not in result, result
+        return result["result"].get("value")
+
+    return target, close_popup, attach, evaluate
+
+
 async def run(root):
     package = root / "extension"
     shutil.copytree("dist", package)
@@ -53,60 +112,7 @@ async def run(root):
             requests = []
             ctx.on("request", lambda r: requests.append(r.url))
 
-            async def target(path, present=True):
-                async with asyncio.timeout(6):
-                    while True:
-                        targets = (await cdp.send("Target.getTargets"))["targetInfos"]
-                        found = next((t["targetId"] for t in targets if t["url"] == base + path), None)
-                        if bool(found) == present:
-                            return found
-                        await asyncio.sleep(0.05)
-
-            async def close_popup(popup, options):
-                # Headless Chrome can keep the popup alive when a tab takes focus.
-                await evaluate(popup, "setTimeout(() => window.close(), 0); true")
-                await options.bring_to_front()
-                await target("popup.html", False)
-
-            async def attach(path):
-                tid = await target(path)
-                sid = (await cdp.send("Target.attachToTarget", {"targetId": tid}))["sessionId"]
-                pending = {}
-
-                def receive(event):
-                    if event["sessionId"] != sid:
-                        return
-                    msg = json.loads(event["message"])
-                    if msg.get("method") == "Network.requestWillBeSent":
-                        requests.append(msg["params"]["request"]["url"])
-                    if "id" in msg:
-                        pending[msg["id"]].set_result(msg)
-
-                cdp.on("Target.receivedMessageFromTarget", receive)
-
-                async def send(method, **params):
-                    n = len(pending) + 1
-                    pending[n] = asyncio.get_running_loop().create_future()
-                    await cdp.send(
-                        "Target.sendMessageToTarget",
-                        {
-                            "sessionId": sid,
-                            "message": json.dumps({"id": n, "method": method, "params": params}),
-                        },
-                    )
-                    result = await asyncio.wait_for(pending[n], 5)
-                    assert "error" not in result, result
-                    return result["result"]
-
-                await send("Network.enable")
-                return send
-
-            async def evaluate(send, expression):
-                result = await send(
-                    "Runtime.evaluate", expression=expression, returnByValue=True, awaitPromise=True
-                )
-                assert "exceptionDetails" not in result, result
-                return result["result"].get("value")
+            target, close_popup, attach, evaluate = remote(cdp, base, requests)
 
             async def key(send, name):
                 for event in ("keyDown", "keyUp"):

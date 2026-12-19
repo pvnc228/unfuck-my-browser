@@ -12,11 +12,11 @@ BASE = "https://umb.invalid/"
 FIRST = ["+" + BASE + "a\n-" + BASE + "b", "-" + BASE + "a\n-" + BASE + "c"]
 
 
-async def launch(pw, root, restore=False, unlock=True):
+async def launch(pw, root, restore=False, unlock=True, loopback=False):
     args = [
         "--disable-background-networking",
         "--enable-unsafe-extension-debugging",
-        "--host-resolver-rules=MAP * ~NOTFOUND",
+        "--host-resolver-rules=MAP * ~NOTFOUND" + (", EXCLUDE 127.0.0.1" if loopback else ""),
         "--proxy-server=127.0.0.1:1",
     ]
     ignore = ["--disable-extensions"]

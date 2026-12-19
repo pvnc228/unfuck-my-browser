@@ -39,9 +39,9 @@
       .map(key => el.getAttribute(key)).join(" ");
   }
 
-  function allowed(host: HTMLElement) {
-    if (!chrome.runtime.id || mode === "off" || composing || host !== document.activeElement ||
-        !document.hasFocus() || document.hidden || !host.isConnected ||
+  function allowed(host: HTMLElement, preview = false) {
+    if (!chrome.runtime.id || (!preview && mode === "off") || composing || host !== document.activeElement ||
+        (!preview && !document.hasFocus()) || document.hidden || !host.isConnected ||
         host.matches(":disabled,[readonly],[inputmode=numeric],[inputmode=decimal],[inputmode=email],[inputmode=tel]") ||
         host.closest("pre,code,[spellcheck=false],[aria-readonly=true]") ||
         (host instanceof HTMLInputElement && !["text", "search"].includes(host.type)) ||
@@ -64,6 +64,24 @@
     }
     return true;
   }
+
+  let lastField: WeakRef<HTMLElement> | undefined;
+  let fieldId = "";
+  chrome.runtime.onMessage.addListener((message, sender, reply) => {
+    if (sender.id !== chrome.runtime.id || message?.type !== "draft") return;
+    const host = document.activeElement;
+    if (location.href !== message.url || !(host instanceof HTMLElement) || !allowed(host, true) ||
+        (message.field && (host !== lastField?.deref() || fieldId !== message.field))) return reply(null);
+    if (!message.field) {
+      lastField = new WeakRef(host);
+      fieldId = String(crypto.getRandomValues(new Uint32Array(4)));
+    }
+    if (host instanceof HTMLInputElement || host instanceof HTMLTextAreaElement) {
+      reply({ field: fieldId, text: host.value.length <= 4096 ? host.value : "" });
+    } else if (host.childNodes.length === 1 && host.firstChild instanceof Text) {
+      reply({ field: fieldId, text: host.firstChild.data.length <= 4096 ? host.firstChild.data : "" });
+    } else reply(null);
+  });
 
   function position(host: HTMLElement) {
     if (host instanceof HTMLInputElement || host instanceof HTMLTextAreaElement) {

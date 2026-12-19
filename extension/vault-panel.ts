@@ -1,3 +1,4 @@
+import { modelSettings } from "./model-panel.js";
 import type { Command, Dictionary } from "./dictionary.js";
 import { encode, random } from "./crypto.js";
 import { sessionPanel } from "./session-panel.js";
@@ -27,7 +28,8 @@ export function vaultPanel(popup: boolean) {
   const sessions = document.createElement("div");
   const words = document.createElement("section");
   words.id = "dictionary";
-  panel.append(heading, notice, controls, words, sessions);
+  const models = document.createElement("section");
+  panel.append(heading, notice, controls, models, words, sessions);
   document.querySelector("main")!.append(panel);
   let generation = 0;
   function failed() {
@@ -39,6 +41,7 @@ export function vaultPanel(popup: boolean) {
     controls.replaceChildren();
     sessions.replaceChildren();
     words.replaceChildren();
+    models.replaceChildren();
     notice.textContent = "";
     const state = await request({ action: "status" });
     const { captureFailed } = await chrome.storage.session.get("captureFailed");
@@ -149,6 +152,8 @@ export function vaultPanel(popup: boolean) {
       const backup = field("backup", "Отдельный пароль копии · от 12 символов");
       hint("В копию входят сеансы и личный словарь, включая кандидатов и режим обучения.");
       button("export", "Скачать зашифрованную копию", () => ({ backup: backup.value }));
+      models.append(document.querySelector<HTMLTemplateElement>("#model-settings")!.content.cloneNode(true));
+      modelSettings(models);
       sessionPanel(sessions);
       void dictionaryPanel(words, () => version === generation);
     }

@@ -57,7 +57,7 @@ test("excluded fields do not read text or send messages, including incognito and
   const context = {
     chrome: {
       extension: { inIncognitoContext: true },
-      runtime: { id: "test", sendMessage(message) { requests.push(message); } },
+      runtime: { id: "test", onMessage: { addListener(fn) { handlers.draft = fn; } }, sendMessage(message) { requests.push(message); } },
       storage: { local: { get: async () => ({ mode: "tab" }), onChanged: { addListener() {} } } }
     },
     document: {
@@ -74,16 +74,22 @@ test("excluded fields do not read text or send messages, including incognito and
   runInNewContext(script, context);
   await new Promise(resolve => setImmediate(resolve));
   const event = new context.InputEvent();
-  for (field.type of ["password", "tel", "email", "number"]) await handlers.input(event);
+  const preview = () => handlers.draft({ type: "draft", url: context.location.href }, { id: "test" }, result => {
+    assert.equal(result, null);
+  });
+  for (field.type of ["password", "tel", "email", "number"]) { preview(); await handlers.input(event); }
   field.type = "text";
   for (field.name of ["pin", "otp", "cc-number", "iban", "terminal", "cm-editor", "password"]) {
+    preview();
     await handlers.input(event);
   }
   field.name = "";
   context.document.title = "Restore wallet";
+  preview();
   await handlers.input(event);
   context.document.title = "";
   context.location.href = "https://example.test/recovery";
+  preview();
   await handlers.input(event);
   context.location.href = "http://localhost/";
   event.inputType = "insertFromPaste";

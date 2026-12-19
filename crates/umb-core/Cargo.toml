@@ -5,4 +5,5 @@ edition = "2024"
 publish = false
 
 [dependencies]
+regex-lite = "0.1.9"
 spellbook = "=0.4.2"

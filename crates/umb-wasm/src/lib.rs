@@ -56,3 +56,13 @@ pub fn confidence(seen: u32, reversals: u32) -> f64 {
 pub fn promote(seen: u32, reversals: u32) -> bool {
     umb_core::typing::promote(seen, reversals)
 }
+
+#[wasm_bindgen]
+pub fn admits(mode: &str, host: &str, sites: &str) -> bool {
+    umb_core::models::admits(mode, host, sites)
+}
+
+#[wasm_bindgen]
+pub fn mask(text: &str) -> Option<String> {
+    umb_core::models::mask(text)
+}
