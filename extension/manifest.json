@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "Unfuck My Browser",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "permissions": ["tabs", "storage", "alarms"],
   "content_scripts": [{
     "matches": ["http://*/*", "https://*/*"],
-    "js": ["guard.js"],
+    "js": ["guard.js", "typing.js"],
     "run_at": "document_start"
   }],
   "action": { "default_popup": "popup.html" },

@@ -1,0 +1,124 @@
+use spellbook::Dictionary;
+
+#[derive(Default)]
+pub struct Lexicon(Vec<Dictionary>);
+
+impl Lexicon {
+    pub fn add(&mut self, aff: &str, dic: &str) -> Result<(), String> {
+        self.0
+            .push(Dictionary::new(aff, dic).map_err(|e| e.to_string())?);
+        Ok(())
+    }
+
+    pub fn known(&self, word: &str) -> bool {
+        self.0.iter().any(|d| d.check(word))
+    }
+
+    pub fn correct(&self, word: &str) -> Option<String> {
+        let mut letters: Vec<_> = word.chars().collect();
+        let n = letters.len();
+        if !(4..=32).contains(&n)
+            || !letters.iter().all(|c| c.is_alphabetic())
+            || letters[1..].iter().any(|c| !c.is_lowercase())
+            || !(letters
+                .iter()
+                .all(|c| matches!(c, 'а'..='я'|'А'..='Я'|'ё'|'Ё'))
+                || letters
+                    .iter()
+                    .all(|c| matches!(c, 'A'..='Z'|'a'..='z'|'À'..='ÿ'|'Œ'|'œ')))
+            || self.known(word)
+        {
+            return None;
+        }
+        if let Some(mapped) = layout(word).filter(|s| self.known(s)) {
+            return Some(mapped);
+        }
+        // Prefer adjacent transpositions and repeated letters over other edits.
+        let mut best = None;
+        for i in 0..n {
+            if i + 1 < n {
+                letters.swap(i, i + 1);
+                self.consider(&letters.iter().collect::<String>(), &mut best)?;
+                letters.swap(i, i + 1);
+                if letters[i] == letters[i + 1] {
+                    let mut shorter = letters.clone();
+                    shorter.remove(i);
+                    self.consider(&shorter.iter().collect::<String>(), &mut best)?;
+                }
+            }
+            let mut longer = letters.clone();
+            longer.insert(i, letters[i]);
+            self.consider(&longer.iter().collect::<String>(), &mut best)?;
+        }
+        if best.is_some() || !(5..=14).contains(&n) || letters[0].is_uppercase() {
+            return best;
+        }
+
+        // Bound the wider search to short lowercase words with a unique one-letter repair.
+        let alphabet = if matches!(letters[0], 'а'..='я' | 'ё') {
+            "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
+        } else {
+            "abcdefghijklmnopqrstuvwxyzàáâäçèéêëìíîïñòóôöùúûüßœ"
+        };
+        let mut candidate = String::with_capacity(word.len() + 2);
+        for (start, letter) in word.char_indices() {
+            let end = start + letter.len_utf8();
+            candidate.clear();
+            candidate.push_str(&word[..start]);
+            candidate.push_str(&word[end..]);
+            self.consider(&candidate, &mut best)?;
+            for c in alphabet.chars() {
+                candidate.truncate(start);
+                candidate.push(c);
+                let prefix = candidate.len();
+                candidate.push_str(&word[start..]);
+                self.consider(&candidate, &mut best)?;
+                candidate.truncate(prefix);
+                candidate.push_str(&word[end..]);
+                self.consider(&candidate, &mut best)?;
+            }
+        }
+        for c in alphabet.chars() {
+            candidate.clear();
+            candidate.push_str(word);
+            candidate.push(c);
+            self.consider(&candidate, &mut best)?;
+        }
+        best
+    }
+
+    fn consider(&self, candidate: &str, best: &mut Option<String>) -> Option<()> {
+        if self.known(candidate) {
+            if best.as_deref().is_some_and(|s| s != candidate) {
+                return None;
+            }
+            *best = Some(candidate.to_owned());
+        }
+        Some(())
+    }
+}
+
+fn layout(word: &str) -> Option<String> {
+    const EN: &str = "qwertyuiopasdfghjklzxcvbnm";
+    const RU: &str = "йцукенгшщзфывапролдячсмить";
+    let (from, to) = if word.is_ascii() { (EN, RU) } else { (RU, EN) };
+    word.chars()
+        .map(|c| {
+            let key = c.to_lowercase().next()?;
+            let mapped = to.chars().nth(from.chars().position(|v| v == key)?)?;
+            if c.is_uppercase() {
+                mapped.to_uppercase().next()
+            } else {
+                Some(mapped)
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn layout_preserves_initial_case_and_rejects_unpaired_keys() {
+    assert_eq!(layout("Ghbdtn").as_deref(), Some("Привет"));
+    assert_eq!(layout("Руддщ").as_deref(), Some("Hello"));
+    assert_eq!(layout("ё"), None);
+    assert_eq!(layout("aб"), None);
+}

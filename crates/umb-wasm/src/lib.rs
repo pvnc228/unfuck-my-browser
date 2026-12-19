@@ -15,3 +15,24 @@ pub fn eligible(hidden_ms: f64, inactive_ms: f64, seconds: u32, vetoes: u32) -> 
 pub fn multiplicities(addresses: Vec<String>) -> Vec<u32> {
     umb_core::multiplicities(&addresses)
 }
+
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct Lexicon(umb_core::typing::Lexicon);
+
+#[wasm_bindgen]
+impl Lexicon {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn add(&mut self, aff: &str, dic: &str) -> Result<(), String> {
+        self.0.add(aff, dic)
+    }
+    pub fn known(&self, word: &str) -> bool {
+        self.0.known(word)
+    }
+    pub fn correct(&self, word: &str) -> Option<String> {
+        self.0.correct(word)
+    }
+}

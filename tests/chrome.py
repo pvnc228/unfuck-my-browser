@@ -297,6 +297,12 @@ async def run(root):
             print("F: error without WASM, 8 after restoring and reloading")
             from tabs import check_tabs
             await check_tabs(ctx, page, attach, evaluate, target)
+            from editing import check_editing
+            sw = await ctx.new_cdp_session(page)
+            versions.clear()
+            sw.on("ServiceWorker.workerVersionUpdated", update)
+            await sw.send("ServiceWorker.enable")
+            await check_editing(ctx, page, stop)
         finally:
             await ctx.close()
     data = json.loads(netlog.read_text(encoding="utf-8"))

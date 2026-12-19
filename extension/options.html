@@ -26,6 +26,15 @@
     <p>Добавляйте вкладки и сайты через значок расширения. Список очистится при перезапуске браузера или перезагрузке расширения.</p>
     <ul id="rules"></ul>
     <p role="status" id="notice"></p>
+    <h2>Исправление ввода</h2>
+    <label>После пробела
+      <select id="typing" disabled>
+        <option value="tab">Предложить замену по Tab</option>
+        <option value="auto">Исправлять автоматически</option>
+        <option value="off">Не исправлять</option>
+      </select>
+    </label>
+    <p>Проверка на устройстве · RU, EN, DE, FR, ES, IT. Раскладка EN ↔ RU. Esc скрывает подсказку, Ctrl+Z отменяет замену.</p>
     <h2>Проверка ядра</h2>
     <p>Локально посчитаем символы в строке <code>Привет 👋</code></p>
     <output aria-live="polite">Проверка ещё не запускалась.</output>

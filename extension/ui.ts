@@ -77,6 +77,20 @@ async function setup() {
     });
     return;
   }
+  const typing = document.querySelector<HTMLSelectElement>("#typing")!;
+  const readMode = async () => {
+    const { mode } = await chrome.storage.local.get({ mode: "tab" });
+    typing.value = mode === "auto" || mode === "tab" ? mode : "off";
+    typing.disabled = false;
+  };
+  await readMode();
+  chrome.storage.local.onChanged.addListener(changes => {
+    if (changes.mode) readMode().catch(failed);
+  });
+  typing.onchange = () => chrome.storage.local.set({ mode: typing.value }).catch(() => {
+    failed();
+    readMode().catch(failed);
+  });
   const duration = input("duration");
   const unit = document.querySelector("select")!;
   unit.value = seconds % 60 ? "1" : "60";

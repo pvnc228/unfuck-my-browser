@@ -19,15 +19,22 @@ const assets = ["guard.js", "manifest.json", "popup.html", "options.html", "ui.c
   "generated/umb_wasm.js", "generated/umb_wasm_bg.wasm"];
 mkdirSync("dist/generated", { recursive: true });
 for (const file of assets) copyFileSync(join("extension", file), join("dist", file));
+for (const lang of ["en", "ru", "de", "es", "it", "fr"]) {
+  for (const ext of ["aff", "dic", "license"]) {
+    const file = lang + "." + ext;
+    assets.push(file);
+    copyFileSync(join("node_modules", "dictionary-" + lang, ext === "license" ? ext : "index." + ext), join("dist", file));
+  }
+}
 const files = readdirSync("dist", { recursive: true }).map(f => f.replaceAll("\\", "/"));
-assert.deepEqual(files.sort(), [...assets, "generated", "worker.js", "diagnostic.js", "settings.js", "tabs.js", "client.js", "ui.js"].sort());
+assert.deepEqual(files.sort(), [...assets, "generated", "typing.js", "spelling.js", "worker.js", "diagnostic.js", "settings.js", "tabs.js", "client.js", "ui.js"].sort());
 const manifest = JSON.parse(readFileSync("dist/manifest.json", "utf8"));
 assert.deepEqual(manifest, {
-  manifest_version: 3, name: "Unfuck My Browser", version: "0.2.0",
+  manifest_version: 3, name: "Unfuck My Browser", version: "0.3.0",
   "permissions": ["tabs", "storage", "alarms"],
   "content_scripts": [{
     "matches": ["http://*/*", "https://*/*"],
-    "js": ["guard.js"],
+    "js": ["guard.js", "typing.js"],
     "run_at": "document_start"
   }],
   action: { default_popup: "popup.html" }, options_page: "options.html",

@@ -12,6 +12,7 @@ function valid(value: unknown): value is { type: "count"; id: string; text: stri
 }
 
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
+  if ((message as { type?: unknown } | null)?.type === "correct") return false;
   if (sender.id !== chrome.runtime.id || !pages.includes(sender.url ?? "") || !valid(message)) {
     reply({ error: "invalid" });
     return false;

@@ -65,3 +65,5 @@ fn matches_only_complete_addresses() {
     let addresses = ["a", "a#1", "", "a", "a?1", ""].map(String::from);
     assert_eq!(multiplicities(&addresses), [2, 1, 0, 2, 1, 0]);
 }
+
+pub mod typing;
