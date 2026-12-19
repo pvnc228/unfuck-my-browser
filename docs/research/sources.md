@@ -1,0 +1,90 @@
+# R0 · UMB reference library
+
+Reviewed on 19 December 2026. Living guides reflect that date. Target environment is Chrome MV3 on Windows. No minimum version is guaranteed. [Findings and tests](findings.md) · [Code and runs](alternatives.md).
+
+<a id="scope"></a>
+## Shared constraints
+
+- Google, [Program Policies, Quality Guidelines → Single Purpose](https://developer.chrome.com/docs/webstore/program-policies/policies) and [Use of Permissions](https://developer.chrome.com/docs/webstore/program-policies/permissions). Unrelated standalone features and speculative permissions risk rejection. Compare the purpose, consent screen and actual manifest before choosing packaging.
+- Google, [User Data FAQ, questions 13 onward](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq) and [Declare permissions, optional permissions](https://developer.chrome.com/docs/extensions/develop/concepts/declare-permissions). History access must support a visible feature. Test permission denial separately from disabling a UMB setting.
+- Google, [Content scripts, Work in isolated worlds](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts) and [Messaging, Security considerations](https://developer.chrome.com/docs/extensions/develop/concepts/messaging). Variables are isolated but the DOM is shared. Untrusted messages must never select privileged operations through arbitrary URLs.
+
+<a id="p0"></a>
+## P0 · Startup
+
+- Google, [Service worker lifecycle, Idle and shutdown](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle). Workers typically stop after 30 seconds idle. Globals disappear. Register [listeners](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/events) before asynchronous initialization.
+- Google, [CSP, Extension Pages Policy](https://developer.chrome.com/docs/extensions/reference/manifest/content-security-policy) and [Remote hosted code, What is RHC](https://developer.chrome.com/docs/extensions/develop/migrate/remote-hosted-code). Package JS and WASM locally and allow wasm-unsafe-eval in the extension page policy. Remote WASM also counts as executable code.
+- wasm-bindgen, [Without a Bundler, --target web](https://rustwasm.github.io/docs/wasm-bindgen/examples/without-a-bundler.html). The generator produces an ES module with explicit asynchronous loading. A page example does not prove worker support. Test the actual CLI and TypeScript versions.
+
+<a id="p1"></a>
+## P1 · Tabs
+
+- Google, [system.memory, MemoryInfo.capacity](https://developer.chrome.com/docs/extensions/reference/api/system/memory). The system.memory permission exposes physical memory in bytes. Capacity alone cannot determine a safe discard interval.
+
+- Google, [alarms.create, Device sleep](https://developer.chrome.com/docs/extensions/reference/api/alarms/) and [Chrome 120 change history](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle#chrome-120). Older 30-second guidance reflects a previous limit. Current documentation lists a one-second minimum and permits arbitrary delays. Missed cycles do not replay individually after sleep. The exact version that changed the minimum remains unknown.
+- Google, [tabs, Tab and discard](https://developer.chrome.com/docs/extensions/reference/api/tabs/). lastAccessed (Chrome 121+) tracks activation and audible indicates recent audio. Discarded tabs reload. Neither field reveals form state.
+- rNeomy, [regression #248](https://github.com/rNeomy/auto-tab-discard/issues/248). A reported Firefox freeze during bulk discards suggests a stress test. Measure Chrome separately.
+
+<a id="p2"></a>
+## P2 · Editing
+
+- W3C, [Input Events Level 2, Events during IME composition](https://www.w3.org/TR/input-events-2/), working draft. MDN, [beforeinput, Note](https://developer.mozilla.org/en-US/docs/Web/API/Element/beforeinput_event). Some changes cannot be canceled during beforeinput. Recheck the actual value after composition.
+- MDN, [setRangeText, selectionMode](https://developer.mozilla.org/en-US/docs/Web/API/HTMLInputElement/setRangeText) and [KeyboardEvent.code, physical key](https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/code). Set the selection explicitly after insertion. Physical keys reveal neither the layout nor the origin of pasted text.
+- Unicode Consortium, [UAX 29, §§3–4](https://www.unicode.org/reports/tr29/). Grapheme and word boundaries differ. Test JS/Rust offset conversions with combining marks, emoji and apostrophes. [Six dictionaries and licenses](alternatives.md#dict).
+
+<a id="p3"></a>
+## P3 · Recovery
+
+Google, [windows, populate](https://developer.chrome.com/docs/extensions/reference/api/windows) for tabs by window, [sessions, MAX_SESSION_RESULTS, getRecentlyClosed and restore](https://developer.chrome.com/docs/extensions/reference/api/sessions/) and [lifecycle, Profile startup](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle). The bounded list of closed items cannot reconstruct open windows. onStartup gives no documented restoration completion signal. [Startup order example](alternatives.md#tsm).
+
+<a id="p4"></a>
+## P4 · Keys and trust
+
+- Google, [Native Messaging, host location / protocol](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging). Windows requires registering the manifest path, an exact allowed_origins entry, a UTF-8 byte length before JSON and protocol-only stdout. Host replies are limited to 1 MB.
+- Microsoft, [CryptProtectData, Remarks and dwFlags](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata). Defaults depend on user and machine. LOCAL_MACHINE extends access to other machine users. DPAPI does not isolate processes under the same user.
+- libsodium, [Sealed boxes, Purpose](https://libsodium.gitbook.io/doc/public-key_cryptography/sealed_boxes). A public key suffices for writing and the sender is anonymous. This demonstrates feasibility. Implementation choice and snapshot trust remain open.
+- OWASP, [Password Storage Cheat Sheet, Argon2id](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html). Memory and time control guessing cost. Password guidance specifies neither a vault format nor WASM parameters. Measure and review.
+
+<a id="p5"></a>
+## P5 · Dictionary quality
+
+Peter Norvig, [How to Write a Spelling Corrector, Probability theory / Evaluation](https://www.norvig.com/spell-correct.html). Candidate frequency and error probability are distinct signals. An English example cannot calibrate confidence for six languages. [nspell, personal](alternatives.md#dict) demonstrates exceptions without learning.
+
+<a id="p6"></a>
+## P6 · Data channels
+
+- Google, [Network requests, host permissions](https://developer.chrome.com/docs/extensions/develop/concepts/network-requests). Check separate API origin permission for worker requests. Access to the typing site does not cover it.
+- OpenAI, [Chat Completions, messages and stream_options](https://platform.openai.com/docs/api-reference/chat/create). Anthropic, [Messages, system and usage](https://platform.claude.com/docs/en/api/messages/create). Google, [Gemini generateContent, contents and usageMetadata](https://ai.google.dev/api/generate-content). Roles, system instructions and token reports differ. Test separate fixtures. Third-party compatibility remains unverified.
+- Ollama, [POST /api/chat, stream and response](https://docs.ollama.com/api/chat), ggml-org, [llama-server, OpenAI-compatible endpoints](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md). Local servers also receive text. Check the address, redirects, extension Origin and connection refusal for specific builds.
+- Google, [Prompt API, Detect capabilities / Download](https://developer.chrome.com/docs/ai/prompt-api). Check availability for the requested languages before session creation. The model may require a download. Availability in all six languages remains unconfirmed.
+- [Context selection review](alternatives.md#suggest) and [trust boundary](#scope). Neither source guarantees complete secret detection. Run local negative tests before reading and before sending.
+
+<a id="p7"></a>
+## P7 · Suggestions
+
+W3C WAI, [WCAG 2.2, 2.1.2 No Keyboard Trap](https://www.w3.org/WAI/WCAG22/Understanding/no-keyboard-trap.html). Keyboard users must be able to leave the editor. [GhostTyper](alternatives.md#ghost) illustrates key handling. [Input events](#p2) explain why keydown alone is insufficient.
+
+<a id="p8"></a>
+## P8 · Costs
+
+[P6 contracts](#p6), particularly OpenAI stream_options.include_usage, Anthropic usage.cache_read_input_tokens, Gemini usageMetadata, Ollama prompt_eval_count and eval_count. Interrupted streams can lose final totals. Token counts alone give no price. No shared live pricing API or universal latency threshold was established.
+
+<a id="p9"></a>
+## P9 · UI and portability
+
+Google, [i18n, getUILanguage and getMessage](https://developer.chrome.com/docs/extensions/reference/api/i18n), [storage, sync, setAccessLevel and quotas](https://developer.chrome.com/docs/extensions/reference/api/storage/). Chrome’s language is independent of UMB’s selection. Sync allows 102400 bytes total and 8192 per item including the key and JSON. Semantic conflicts need an explicit policy. [Keyboard check](#p7).
+
+<a id="p10"></a>
+## P10 · Testing
+
+Google, [Test service worker termination, Puppeteer worker.close](https://developer.chrome.com/docs/extensions/how-to/test/test-serviceworker-termination-with-puppeteer) and [End-to-end testing](https://developer.chrome.com/docs/extensions/how-to/test/end-to-end-testing). Playwright, [Chrome extensions, persistent context](https://playwright.dev/docs/chrome-extensions). Branded Chrome restricts flag-based extension loading. Supplement unpacked tests in Chrome for Testing with chrome://extensions in a separate regular Chrome profile.
+
+<a id="p11"></a>
+## P11 · Delivery
+
+Rust Project, [Cargo Book, cargo build --locked](https://doc.rust-lang.org/cargo/commands/cargo-build.html). The lockfile fixes dependency resolution while tool versions and archive timestamps can vary. GitHub Choose a License, [GPLv3, §§4–6 and 14](https://choosealicense.com/licenses/gpl-3.0/). Match binaries to source, retain notices and explicitly decide whether later license versions apply. Recheck [store policies](#scope) before submission.
+
+<a id="later"></a>
+## After the MVP
+
+Google, [debugger, attach and targets](https://developer.chrome.com/docs/extensions/reference/api/debugger), [partial action scenario](alternatives.md#nano), [history by domain](alternatives.md#home). Tab control and history access require separate privileges. Keep both optional for this MVP.

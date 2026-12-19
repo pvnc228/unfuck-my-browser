@@ -1,0 +1,109 @@
+# R0 · Alternatives and hypothesis testing
+
+19 December 2026. Reviewed public HEAD snapshots from git clone --depth 1. Links pin full SHAs. Key permissions appear here, with complete lists linked. Data flows come from code inspection. Risks are implications for UMB. License checks cover the cited file only. Reuse rights for code and dependencies remain unverified. No third-party implementation was incorporated.
+
+<a id="open"></a>
+## OpenBrowse · 9c1bec9d
+
+[MIT](https://github.com/openbrowse-ai/openbrowse/blob/9c1bec9d9278969c1fc15f244711fa7e0a415b7a/LICENSE) · [Permissions](https://github.com/openbrowse-ai/openbrowse/blob/9c1bec9d9278969c1fc15f244711fa7e0a415b7a/apps/extension/wxt.config.ts#L123). All sites, debugger, history, sessions, offscreen, unlimitedStorage. The [local provider](https://github.com/openbrowse-ai/openbrowse/blob/9c1bec9d9278969c1fc15f244711fa7e0a415b7a/apps/extension/src/registry/providers/__bridge__/local-model-sw-adapter.ts) sends worker requests to an offscreen document over a port with a separate cancellation message. [CDP capture](https://github.com/openbrowse-ai/openbrowse/blob/9c1bec9d9278969c1fc15f244711fa7e0a415b7a/apps/extension/src/lib/agent/cdp-capture.ts) supports agent tasks. Consider cancellation by ID for UMB. Test port loss and avoid debugger permission for typing. A configuration comment reports local storage loss under space pressure. We did not reproduce it.
+
+Source review only. The WXT configuration requires a separate build with dependencies. R0 did not run third-party build scripts.
+
+<a id="ghost"></a>
+## GhostTyper · bdc6d09f
+
+[MIT](https://github.com/chirag127/ghosttyper-bs-ext/blob/bdc6d09f8531be750a2fd9a747eb50d5df5ca240/LICENSE) · [Permissions](https://github.com/chirag127/ghosttyper-bs-ext/blob/bdc6d09f8531be750a2fd9a747eb50d5df5ca240/extension/manifest.json). storage, activeTab, scripting, all sites. [Rendering](https://github.com/chirag127/ghosttyper-bs-ext/blob/bdc6d09f8531be750a2fd9a747eb50d5df5ca240/extension/js/content.js#L200) splits text at the caret, handles Tab and an arrow key and adds a span for contenteditable. The [worker](https://github.com/chirag127/ghosttyper-bs-ext/blob/bdc6d09f8531be750a2fd9a747eb50d5df5ca240/extension/js/background.js#L85) checks a 64-entry prefix cache before reading settings and calls the [provider](https://github.com/chirag127/ghosttyper-bs-ext/blob/bdc6d09f8531be750a2fd9a747eb50d5df5ca240/extension/js/ai-providers.js#L75) on misses. Switching providers resets error counters. The same text could reuse a suggestion in another context. Test identical strings across sites and check saved DOM for helper text.
+
+Observed background.js. Real response acceptance and cache hits remain untested.
+
+<a id="suggest"></a>
+## SuggestPilot · 91fc3d38
+
+[MIT](https://github.com/Shantanugupta43/SuggestPilot/blob/91fc3d380dbeee178de5896c0a52b15f108f3296/LICENSE) · [Permissions](https://github.com/Shantanugupta43/SuggestPilot/blob/91fc3d380dbeee178de5896c0a52b15f108f3296/manifest.json). tabs, history, storage, activeTab, HTTP(S). The [collector](https://github.com/Shantanugupta43/SuggestPilot/blob/91fc3d380dbeee178de5896c0a52b15f108f3296/src/services/context-collector.js#L125) accesses history. The [worker](https://github.com/Shantanugupta43/SuggestPilot/blob/91fc3d380dbeee178de5896c0a52b15f108f3296/src/background/service-worker.js#L100) receives full context before this handler’s isSensitiveInput check. [Groq](https://github.com/Shantanugupta43/SuggestPilot/blob/91fc3d380dbeee178de5896c0a52b15f108f3296/src/services/groq-service.js#L15) may use local candidates or build a request. Excessive reading remains possible even without transmission. Count field reads before context assembly.
+
+Observed service-worker.js. Actual request contents were not measured.
+
+<a id="autocomplete"></a>
+## Autocomplete AI · f8749905
+
+[MIT according to LICENSE](https://github.com/coderpr0grammer/autocomplete-ai/blob/f8749905825cbd886c94afa027679753afeea490/LICENSE) · [Permissions](https://github.com/coderpr0grammer/autocomplete-ai/blob/f8749905825cbd886c94afa027679753afeea490/manifest.json). activeTab and storage, content script on all URLs. [Handlers](https://github.com/coderpr0grammer/autocomplete-ai/blob/f8749905825cbd886c94afa027679753afeea490/content.js#L108) retrieve shared information from sync and match field labels. The [request](https://github.com/coderpr0grammer/autocomplete-ai/blob/f8749905825cbd886c94afa027679753afeea490/content.js#L168) reads endpoint and key from process.env directly in extension code loaded as a content script. Check available labels. Never embed keys in builds.
+
+Typing produced two instances of `ReferenceError: process is not defined` in getSuggestions. Tested a raw checkout. Other builds remain unverified.
+
+<a id="home"></a>
+## AI Homepage · dfb81920
+
+[MIT](https://github.com/ThariqS/ai-newtab/blob/dfb819206aaa806e42578efaa9d42be518d48c71/LICENSE) · [Permissions](https://github.com/ThariqS/ai-newtab/blob/dfb819206aaa806e42578efaa9d42be518d48c71/apps/extension/wxt.config.ts#L9). history, tabs, scripting, webRequest and all sites. [Reads](https://github.com/ThariqS/ai-newtab/blob/dfb819206aaa806e42578efaa9d42be518d48c71/apps/extension/lib/history.ts#L12) up to 10,000 entries grouped by domain. The [orchestrator](https://github.com/ThariqS/ai-newtab/blob/dfb819206aaa806e42578efaa9d42be518d48c71/packages/agent-core/orchestrator.ts#L320) filters denied sites and adjusts the count before summarization. Test aggregate leakage. Reading has already occurred at that point. The MVP does not require this access.
+
+Source review only. The WXT configuration requires a separate build with dependencies. R0 did not run third-party build scripts.
+
+<a id="side"></a>
+## OpenSidekick · 6f11eeea
+
+[MIT](https://github.com/esterhuizen/opensidekick/blob/6f11eeea677864a0ef6c0852de77c26a3ad337e9/LICENSE) · [Permissions](https://github.com/esterhuizen/opensidekick/blob/6f11eeea677864a0ef6c0852de77c26a3ad337e9/manifest.json). sidePanel, scripting, debugger, tabs and all sites. [Tools](https://github.com/esterhuizen/opensidekick/blob/6f11eeea677864a0ef6c0852de77c26a3ad337e9/src/background/tools.js#L604) can issue credentialed requests. [Settings](https://github.com/esterhuizen/opensidekick/blob/6f11eeea677864a0ef6c0852de77c26a3ad337e9/src/common/constants.js) include Ollama on localhost. [Providers](https://github.com/esterhuizen/opensidekick/blob/6f11eeea677864a0ef6c0852de77c26a3ad337e9/src/background/providers.js#L55) list models and test generation separately. Distinguish server availability from successful completion. Never forward arbitrary DOM addresses to background fetch.
+
+Observed service-worker.js. No local server or tab control was exercised.
+
+<a id="nano"></a>
+## Nanobrowser · 09ffdf47
+
+[Apache-2.0](https://github.com/nanobrowser/nanobrowser/blob/09ffdf47e53b1f2b35ccc815fbc83c56f266965f/LICENSE) · [Permissions](https://github.com/nanobrowser/nanobrowser/blob/09ffdf47e53b1f2b35ccc815fbc83c56f266965f/src/ui/manifest-permissions.ts#L9). debugger, tabs, scripting, webNavigation, [all sites](https://github.com/nanobrowser/nanobrowser/blob/09ffdf47e53b1f2b35ccc815fbc83c56f266965f/wxt.config.ts#L28). Some permissions are optional in regular builds. A [CDP command](https://github.com/nanobrowser/nanobrowser/blob/09ffdf47e53b1f2b35ccc815fbc83c56f266965f/src/browser-control/host/cdp-session.ts#L41) targets tabId and sessionId. Disconnection may leave the outcome unknown. A [test](https://github.com/nanobrowser/nanobrowser/blob/09ffdf47e53b1f2b35ccc815fbc83c56f266965f/src/background/scenarios/page-changes-midway.ts#L237) covers partially entered text. Recheck the editor after failure and avoid duplicate insertion.
+
+Source review only. The WXT configuration requires a separate build with dependencies. R0 did not run third-party build scripts.
+
+<a id="wa"></a>
+## WhatsApp Autocomplete AI · 0f8d4c23
+
+[MIT in README, no standalone LICENSE](https://github.com/mehul-v0/Whatsapp-Autocomplete-AI/blob/0f8d4c236c38bd6bdff726cc4b285e9a9227cb8d/README.md#license) · [Permissions](https://github.com/mehul-v0/Whatsapp-Autocomplete-AI/blob/0f8d4c236c38bd6bdff726cc4b285e9a9227cb8d/manifest.json). storage, activeTab, web.whatsapp.com. [Message collection](https://github.com/mehul-v0/Whatsapp-Autocomplete-AI/blob/0f8d4c236c38bd6bdff726cc4b285e9a9227cb8d/js/content.js#L85) tries selectors up to document-wide role=row, takes recent entries and checks the English “You” in one branch. The [service](https://github.com/mehul-v0/Whatsapp-Autocomplete-AI/blob/0f8d4c236c38bd6bdff726cc4b285e9a9227cb8d/js/services/aiService.js#L77) sends a Chat Completions request. Localized UI or split panels can make provenance ambiguous. Test switching conversations before replies and withholding unnecessary context.
+
+Observed background.js. The test domain fell outside matches, so conversation code stayed inactive. No real account was used.
+
+<a id="discard"></a>
+## Auto Tab Discard · 5ea6579a
+
+[MPL-2.0](https://github.com/rNeomy/auto-tab-discard/blob/5ea6579a6aa16b8ed7246052d4ca4cc179716bc0/LICENSE) · [Permissions](https://github.com/rNeomy/auto-tab-discard/blob/5ea6579a6aa16b8ed7246052d4ca4cc179716bc0/v3/manifest.json). idle, alarms, scripting, storage, all sites, optional tabGroups. The [queue](https://github.com/rNeomy/auto-tab-discard/blob/5ea6579a6aa16b8ed7246052d4ca4cc179716bc0/v3/worker/core/discard.mjs#L7) excludes active and discarded tabs, temporarily marks IDs and calls tabs.discard while suppressing Promise errors. Recheck signals immediately before acting and verify the discard afterwards. [Why limit the queue](sources.md#p1).
+
+Observed core.mjs. Idle threshold and actual discarding remain untested.
+
+<a id="tsm"></a>
+## Tab Session Manager · 113b272d
+
+[MPL-2.0](https://github.com/sienori/Tab-Session-Manager/blob/113b272d6b5a2159f50181d1771163c20381ad6c/LICENSE) · [Permissions](https://github.com/sienori/Tab-Session-Manager/blob/113b272d6b5a2159f50181d1771163c20381ad6c/src/manifest.json). tabs, unlimitedStorage, downloads, identity, offscreen, alarms. [Startup](https://github.com/sienori/Tab-Session-Manager/blob/113b272d6b5a2159f50181d1771163c20381ad6c/src/background/background.js#L58) initializes exit saving, selects an opening scenario and enables autosave. The save handler calls saveSession. Separate the previous UMB snapshot from the first empty window and test concurrent Chrome recovery.
+
+Observed background.js target. Unbundled npm imports leave handler registration unconfirmed. Crash and recovery were not reproduced.
+
+<a id="dict"></a>
+## nspell and Hunspell data · 9f57ccde
+
+[MIT](https://github.com/wooorm/nspell/blob/9f57ccdedb53f4e0b498db55474443dbbfc4bd8a/license) · [Source](https://github.com/wooorm/nspell/blob/9f57ccdedb53f4e0b498db55474443dbbfc4bd8a/lib/index.js). JS library with no Chrome permissions. Loads aff/dic pairs into memory. [Personal entries](https://github.com/wooorm/nspell/blob/9f57ccdedb53f4e0b498db55474443dbbfc4bd8a/lib/personal.js) are parsed line by line and can include prohibitions. Useful as a baseline. Ranking quality and Rust/WASM loading cost remain unknown.
+
+Ran Node 24.19.0 with is-buffer 2.0.5. The table lists package.json license declarations. Links point to version-specific license files. Check combined terms, source data and notices before distribution.
+
+| npm package | Declared license | Test word | Result |
+|---|---|---|---|
+| [dictionary-ru@3.0.0](https://unpkg.com/dictionary-ru@3.0.0/license) | BSD-3-Clause | привет | true / false / true |
+| [dictionary-en@4.0.0](https://unpkg.com/dictionary-en@4.0.0/license) | MIT AND BSD | hello | true / false / true |
+| [dictionary-de@3.0.0](https://unpkg.com/dictionary-de@3.0.0/license) | GPL-2.0 OR GPL-3.0 | Haus | true / false / true |
+| [dictionary-es@4.0.0](https://unpkg.com/dictionary-es@4.0.0/license) | GPL-3.0 OR LGPL-3.0 OR MPL-1.1 | casa | true / false / true |
+| [dictionary-fr@3.0.0](https://unpkg.com/dictionary-fr@3.0.0/license) | MPL-2.0 | bonjour | true / false / true |
+| [dictionary-it@2.0.0](https://unpkg.com/dictionary-it@2.0.0/license) | GPL-3.0 | ciao | loading did not finish |
+
+In an empty directory beside the nspell clone, install the exact package versions with npm install --ignore-scripts. For each language construct an instance from both package files and call the following operations in order.
+
+```js
+const fs = require('node:fs')
+const read = ext => fs.readFileSync('node_modules/dictionary-' + lang + '/index.' + ext)
+const s = require('./nspell')(read('aff'), read('dic'))
+console.log(s.correct(word), s.correct('umbzzq'), s.add('umbzzq').correct('umbzzq'))
+```
+
+Take lang and word from the table. The first sequential process was stopped manually after five results and about 140 cumulative CPU seconds. A separate Italian constructor run timed out after 20 seconds. This does not establish a data defect. Next test the same set with a candidate Rust implementation, measuring loading and lookup separately.
+
+<a id="probe"></a>
+## Reproducing browser probes
+
+Windows, Python 3.13, Playwright 1.64.1, headless. No accounts or keys. Each run used a temporary user_data_dir. Flags --disable-background-networking and --host-resolver-rules=MAP * ~NOTFOUND restrict networking without auditing outgoing traffic.
+
+1. For the seven projects with manifest.json above, pass its directory to --disable-extensions-except and --load-extension. Use launch_persistent_context with channel=chromium, Chrome for Testing 156.0.8078.4. Use context.route to serve only `<textarea></textarea><button>ok</button>` at https://example.test/ and abort other intercepted requests.
+2. Record page console errors, type synthetic sample using press_sequentially, wait 1450 ms and press Tab. Inspect document.activeElement.tagName and context.service_workers. All seven runs focused BUTTON. Only Autocomplete AI produced page console errors. Target presence alone cannot establish worker functionality. A control without suggestions cannot verify acceptance.
+3. Separately, in installed Chrome 159.0.8154.108, channel=chrome, without extensions, use set_content with `<input id="a"><button id="b">ok</button>`. Type abc using press_sequentially. Count input events and run `a.setRangeText("XYZ",1,2,"end")`. Observed aXYZc, selectionStart 4 and zero events. Control+z left aXYZc intact. Tab focused button b. No contenteditable or real IME experiment was run.
