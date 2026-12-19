@@ -97,3 +97,10 @@ Rust Project, [Cargo Book, cargo build --locked](https://doc.rust-lang.org/cargo
 ## After the MVP
 
 Google, [debugger, attach and targets](https://developer.chrome.com/docs/extensions/reference/api/debugger), [partial action scenario](alternatives.md#nano), [history by domain](alternatives.md#home). Tab control and history access require separate privileges. Keep both optional for this MVP.
+
+<a id="p1-probe"></a>
+### P1.R · 19 December 2026
+
+[Static content scripts](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts) run in an isolated world on matching documents. Start at document_start so edits before the first alarm count. [visibilitychange](https://developer.mozilla.org/en-US/docs/Web/API/Document/visibilitychange_event) includes switching tabs and minimizing windows. Measure the continuous hidden interval in the document and independently require an inactive tab. Neither signal proves absence of unsaved application state. [Storage areas](https://developer.chrome.com/docs/extensions/reference/api/storage) distinguish session memory (cleared on restart, reload, update or disable) from persistent local preferences. [Per-tab badge](https://developer.chrome.com/docs/extensions/reference/api/action#method-setBadgeText) can warn without injecting UI or requesting notifications. Verify on installed Chrome with synthetic pages. Documentation alone cannot establish event coverage or discard success.
+
+Google [chrome.dom.openOrClosedShadowRoot](https://developer.chrome.com/docs/extensions/reference/api/dom#method-openOrClosedShadowRoot), reviewed 19 December 2026. A light DOM selector cannot rule out a closed shadow editor. The API identifies shadow hosts even for closed roots. Skip the document on finding one, without inspecting the subtree. Test a closed root with a synthetic textarea and a plain page as control. This can exclude unrelated components.

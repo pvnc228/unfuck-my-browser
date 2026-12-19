@@ -10,7 +10,17 @@
 <body class="popup">
   <main>
     <header>Unfuck My Browser</header>
-    <h1>Проверка ядра</h1>
+    <h1>Вкладки</h1>
+    <label><input type="checkbox" id="warnings" disabled> Предупреждать о дублях</label>
+    <label><input type="checkbox" id="automatic" disabled> Выгружать после простоя <span id="interval"></span></label>
+    <p id="copies" role="status"></p>
+    <fieldset id="exceptions" hidden>
+      <legend>Не выгружать до перезапуска</legend>
+      <label><input type="checkbox" id="tab"> Эту вкладку</label>
+      <label><input type="checkbox" id="host"> <span id="hostname"></span></label>
+    </fieldset>
+    <p role="status" id="notice"></p>
+    <h2>Проверка ядра</h2>
     <p>Локально посчитаем символы в строке <code>UMB</code></p>
     <output aria-live="polite">Проверка ещё не запускалась.</output>
     <footer>

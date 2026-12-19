@@ -22,7 +22,7 @@ test("worker validates before fetch, retries once and shares the cold load", asy
     if (fetch.mock.callCount() === 0) throw new Error("offline");
     return new Response(wasm, { headers: { "Content-Type": "application/wasm" } });
   });
-  await import("../dist/worker.js");
+  await import("../dist/diagnostic.js");
   const sender = { id: "test", url: getURL("popup.html") };
   const a = { type: "count", id: crypto.randomUUID(), text: "UMB" };
   const b = { ...a, id: crypto.randomUUID(), text: "Привет 👋" };

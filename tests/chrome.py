@@ -177,6 +177,8 @@ async def run(root):
                 text = await page.locator("output").inner_text()
                 assert text.endswith("8") if expected == "ok" else "Повторите" in text
 
+            await focus(popup, "warnings")
+            await focus(popup, "automatic")
             await focus(popup, "run")
             await key(popup, "Enter")
             async with asyncio.timeout(6):
@@ -195,7 +197,7 @@ async def run(root):
             await page.wait_for_function("document.hasFocus()")
             await page.keyboard.press("Tab")
             assert await page.evaluate(
-                "document.activeElement.id === 'run' && getComputedStyle(document.activeElement).outlineStyle === 'solid'"
+                "document.activeElement.id === 'warnings' && getComputedStyle(document.activeElement).outlineStyle === 'solid'"
             )
             await check_options()
             assert base + "generated/umb_wasm_bg.wasm" in requests
@@ -252,6 +254,8 @@ async def run(root):
             debugger = await attach("worker.js")
             await debugger("Debugger.enable")
             await debugger("Debugger.pause")
+            await focus(popup, "warnings")
+            await focus(popup, "automatic")
             await focus(popup, "run")
             await key(popup, "Enter")
             assert await evaluate(popup, "document.querySelector('output').dataset.state") == "pending"
@@ -261,6 +265,8 @@ async def run(root):
             await debugger("Debugger.disable")
             await page.evaluate("chrome.action.openPopup()")
             popup = await attach("popup.html")
+            await focus(popup, "warnings")
+            await focus(popup, "automatic")
             await focus(popup, "run")
             await key(popup, "Enter")
             async with asyncio.timeout(6):
@@ -289,6 +295,8 @@ async def run(root):
                 await page.goto(base + "options.html")
                 await check_options(state)
             print("F: error without WASM, 8 after restoring and reloading")
+            from tabs import check_tabs
+            await check_tabs(ctx, page, attach, evaluate, target)
         finally:
             await ctx.close()
     data = json.loads(netlog.read_text(encoding="utf-8"))

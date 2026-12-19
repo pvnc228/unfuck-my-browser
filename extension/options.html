@@ -10,7 +10,23 @@
 <body class="options">
   <main>
     <header>Unfuck My Browser · Настройки</header>
-    <h1>Проверка ядра</h1>
+    <h1>Вкладки</h1>
+    <label><input type="checkbox" id="warnings" disabled> Предупреждать о дублях</label>
+    <label><input type="checkbox" id="automatic" disabled> Выгружать после простоя <span id="interval"></span></label>
+    <form>
+      <label for="duration">Минимальное время без активности</label>
+      <input id="duration" type="number" min="1" required>
+      <select id="unit" aria-label="Единица времени">
+        <option value="60">мин</option><option value="1">сек</option>
+      </select>
+      <button>Сохранить</button>
+    </form>
+    <p>Chrome может задержать проверку. При возврате страница загрузится заново. Вкладки с вводом, формами, медиаплеерами или неизвестным состоянием пропускаются.</p>
+    <h2>Исключения</h2>
+    <p>Добавляйте вкладки и сайты через значок расширения. Список очистится при перезапуске браузера или перезагрузке расширения.</p>
+    <ul id="rules"></ul>
+    <p role="status" id="notice"></p>
+    <h2>Проверка ядра</h2>
     <p>Локально посчитаем символы в строке <code>Привет 👋</code></p>
     <output aria-live="polite">Проверка ещё не запускалась.</output>
     <footer>

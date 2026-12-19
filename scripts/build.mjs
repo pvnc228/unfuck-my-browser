@@ -15,15 +15,21 @@ execFileSync(cli, ["target/wasm32-unknown-unknown/release/umb_wasm.wasm",
   "--target", "web", "--out-dir", generated], { stdio: "inherit" });
 execFileSync(process.execPath, ["node_modules/typescript/bin/tsc"], { stdio: "inherit" });
 
-const assets = ["manifest.json", "popup.html", "options.html", "ui.css",
+const assets = ["guard.js", "manifest.json", "popup.html", "options.html", "ui.css",
   "generated/umb_wasm.js", "generated/umb_wasm_bg.wasm"];
 mkdirSync("dist/generated", { recursive: true });
 for (const file of assets) copyFileSync(join("extension", file), join("dist", file));
 const files = readdirSync("dist", { recursive: true }).map(f => f.replaceAll("\\", "/"));
-assert.deepEqual(files.sort(), [...assets, "generated", "worker.js", "client.js", "ui.js"].sort());
+assert.deepEqual(files.sort(), [...assets, "generated", "worker.js", "diagnostic.js", "settings.js", "tabs.js", "client.js", "ui.js"].sort());
 const manifest = JSON.parse(readFileSync("dist/manifest.json", "utf8"));
 assert.deepEqual(manifest, {
-  manifest_version: 3, name: "Unfuck My Browser", version: "0.1.0",
+  manifest_version: 3, name: "Unfuck My Browser", version: "0.2.0",
+  "permissions": ["tabs", "storage", "alarms"],
+  "content_scripts": [{
+    "matches": ["http://*/*", "https://*/*"],
+    "js": ["guard.js"],
+    "run_at": "document_start"
+  }],
   action: { default_popup: "popup.html" }, options_page: "options.html",
   background: { service_worker: "worker.js", type: "module" },
   content_security_policy: {
