@@ -66,4 +66,5 @@ fn matches_only_complete_addresses() {
     assert_eq!(multiplicities(&addresses), [2, 1, 0, 2, 1, 0]);
 }
 
+pub mod sessions;
 pub mod typing;

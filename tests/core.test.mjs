@@ -59,3 +59,10 @@ test("client rejects disconnection, wrong id and timeout, ignores late response"
   late();
   assert.equal(await second, 3);
 });
+
+test("session recovery preserves duplicate cardinality across the WASM boundary", async () => {
+  const { default: init, reconcile } = await import("../dist/generated/umb_wasm.js");
+  await init({ module_or_path: wasm });
+  assert.deepEqual([...reconcile(["+a\n-b", "-a", "-a", "-c"], ["-a", "-b\n-a"])], [2, 0, 2, 1]);
+  assert.deepEqual([...reconcile(["-a", "-a"], ["-a"])], [0, 1]);
+});

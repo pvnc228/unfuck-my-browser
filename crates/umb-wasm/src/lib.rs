@@ -36,3 +36,8 @@ impl Lexicon {
         self.0.correct(word)
     }
 }
+
+#[wasm_bindgen]
+pub fn reconcile(saved: Vec<String>, live: Vec<String>) -> Vec<u8> {
+    umb_core::sessions::reconcile(&saved, &live)
+}
