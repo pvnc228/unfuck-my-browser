@@ -1,4 +1,4 @@
-"""Exercise P3 only in a temporary unpacked copy with a private test profile."""
+"""Exercise encrypted session recovery in a temporary unpacked copy with a private test profile."""
 
 import asyncio
 import os
@@ -12,7 +12,7 @@ BASE = "https://umb.invalid/"
 FIRST = ["+" + BASE + "a\n-" + BASE + "b", "-" + BASE + "a\n-" + BASE + "c"]
 
 
-async def launch(pw, root, restore=False):
+async def launch(pw, root, restore=False, unlock=True):
     args = [
         "--disable-background-networking",
         "--enable-unsafe-extension-debugging",
@@ -41,7 +41,16 @@ async def launch(pw, root, restore=False):
     page = await ctx.new_page()
     await page.goto("chrome-extension://" + loaded["id"] + "/options.html")
     page.set_default_timeout(5000)
-    await page.locator("#session-preview").wait_for()
+    await page.locator("#vault > h2").wait_for()
+    if unlock:
+        await page.locator("#vault-password").fill("fictional session passphrase")
+        if await page.locator("#vault-setup").count():
+            await page.locator("#vault-saved").check()
+            await page.locator("#vault-setup").click()
+        else:
+            assert (await request(page))["error"]
+            await page.locator("#vault-unlock").click()
+        await page.locator("#session-preview").wait_for(timeout=15000)
     return ctx, cdp, page
 
 
@@ -102,15 +111,6 @@ async def clear(page):
 async def run(root, pw):
     package = root / "extension"
     shutil.copytree("dist", package)
-    for file, module, method in [
-        ("worker", "sessions", "startSessions"),
-        ("ui", "session-panel", "sessionPanel"),
-    ]:
-        shutil.copyfile(
-            Path("target/p3") / (module + ".js"), package / (module + ".js")
-        )
-        with (package / (file + ".js")).open("a") as out:
-            out.write(f'\nimport {{ {method} }} from "./{module}.js"; {method}();\n')
     ctx, cdp, page = await launch(pw, root)
     print(ctx.browser.version, flush=True)
     # Inject private observations at the API boundary, without opening incognito.
@@ -120,19 +120,19 @@ async def run(root, pw):
         chrome.windows.getAll = async args => [
             ...await get(args),
             {incognito:true,tabs:[{url:base+'d'}]},
-            {tabs:[{url:base+'e',incognito:true},{url:base+'f?query'}]}
+            {tabs:[{url:base+'e',incognito:true},{url:'chrome://settings/'}]}
         ];
     }""",
         BASE,
     )
     await create(page, "ab", True)
     await create(page, "ac")
-    await create(page, "x")
+
     plan = await wait_for(page, lambda p: p.get("selected", {}).get("windows") == FIRST)
     assert plan["states"] == [0, 0]
     await page.evaluate("""async () => {
         const db = await new Promise(resolve => {
-            const r = indexedDB.open('umb-fixtures');
+            const r = indexedDB.open('umb-vault');
             r.onsuccess = () => resolve(r.result);
         });
         await new Promise((resolve,reject) => {
@@ -211,12 +211,12 @@ async def run(root, pw):
     assert (
         await page.evaluate("""async () => {
         const db = await new Promise(resolve => {
-            const r = indexedDB.open('umb-fixtures');
+            const r = indexedDB.open('umb-vault');
             r.onsuccess = () => resolve(r.result);
         });
         return await new Promise(resolve => {
             const r = db.transaction('sessions').objectStore('sessions').get('history');
-            r.onsuccess = () => resolve(r.result.pending);
+            r.onsuccess = () => resolve(r.result.vault.history.pending);
         });
     }""")
         == 0

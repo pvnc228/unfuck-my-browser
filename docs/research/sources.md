@@ -109,3 +109,8 @@ Google [chrome.dom.openOrClosedShadowRoot](https://developer.chrome.com/docs/ext
 ### P3 storage, 19 December 2026
 
 [IndexedDB transaction lifecycle](https://www.w3.org/TR/IndexedDB-3/#transaction-lifecycle) specifies atomic commit and rollback. Wait for transaction completion before opening a window. [Chrome storage.session](https://developer.chrome.com/docs/extensions/reference/api/storage#property-session) resets on restart and extension reload. Conservatively treat both as a new launch. Neither mechanism coordinates Chrome window creation with disk writes. See the [startup probe](alternatives.md#p3-run).
+
+<a id="p4-platform"></a>
+### P4.R · Platform primitives, 19 December 2026
+
+[Web Crypto](https://www.w3.org/TR/WebCryptoAPI/) defines RSA-OAEP, AES-GCM with additional authenticated data, HMAC, PBKDF2 and structured cloning of CryptoKey. Use Chrome's implementation and fresh random 96-bit GCM IVs. [OWASP PBKDF2 guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#pbkdf2) gives 600,000 iterations for SHA-256. This CPU-only alternative to Argon2id avoids another WASM dependency and has weaker resistance to parallel guessing. Require long independent passphrases. [Chrome session storage](https://developer.chrome.com/docs/extensions/reference/api/storage#property-session) is memory backed and restricted to trusted contexts by default. [Idle](https://developer.chrome.com/docs/extensions/reference/api/idle) reports locked and idle states and allows querying the current state. Neither guarantees notification during suspension. Check on access too.

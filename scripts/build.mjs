@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,11 +15,6 @@ execFileSync(cli, ["target/wasm32-unknown-unknown/release/umb_wasm.wasm",
   "--target", "web", "--out-dir", generated], { stdio: "inherit" });
 execFileSync(process.execPath, ["node_modules/typescript/bin/tsc"], { stdio: "inherit" });
 
-// Only the temporary P3 profile loads the synthetic storage and recovery modules.
-mkdirSync("target/p3", { recursive: true });
-for (const file of ["sessions.js", "session-panel.js"]) {
-  renameSync(join("dist", file), join("target/p3", file));
-}
 const assets = ["guard.js", "manifest.json", "popup.html", "options.html", "ui.css",
   "generated/umb_wasm.js", "generated/umb_wasm_bg.wasm"];
 mkdirSync("dist/generated", { recursive: true });
@@ -32,11 +27,12 @@ for (const lang of ["en", "ru", "de", "es", "it", "fr"]) {
   }
 }
 const files = readdirSync("dist", { recursive: true }).map(f => f.replaceAll("\\", "/"));
-assert.deepEqual(files.sort(), [...assets, "generated", "typing.js", "spelling.js", "worker.js", "diagnostic.js", "settings.js", "tabs.js", "client.js", "ui.js"].sort());
+assert.deepEqual(files.sort(), [...assets, "generated", "crypto.js", "vault.js", "vault-panel.js", "sessions.js", "session-panel.js", "typing.js", "spelling.js", "worker.js", "diagnostic.js", "settings.js", "tabs.js", "client.js", "ui.js"].sort());
 const manifest = JSON.parse(readFileSync("dist/manifest.json", "utf8"));
 assert.deepEqual(manifest, {
-  manifest_version: 3, name: "Unfuck My Browser", version: "0.4.0",
-  "permissions": ["tabs", "storage", "alarms"],
+  manifest_version: 3, name: "Unfuck My Browser", version: "0.5.0",
+  "permissions": ["tabs", "storage", "alarms", "idle"],
+  "optional_permissions": ["nativeMessaging"],
   "content_scripts": [{
     "matches": ["http://*/*", "https://*/*"],
     "js": ["guard.js", "typing.js"],

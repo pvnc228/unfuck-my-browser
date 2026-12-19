@@ -27,7 +27,7 @@ async function protectedTab(tab: chrome.tabs.Tab) {
   return Object.keys(rules).length !== 0;
 }
 
-async function consider(tab: chrome.tabs.Tab, seconds: number) {
+async function consider(tab: chrome.tabs.Tab, seconds: number, canDiscard: () => Promise<boolean>) {
   const id = tab.id!;
   if (vetoes(tab) || !Number.isFinite(tab.lastAccessed) || Date.now() - tab.lastAccessed! < seconds * 1000 ||
       await protectedTab(tab)) return;
@@ -37,7 +37,7 @@ async function consider(tab: chrome.tabs.Tab, seconds: number) {
   const [fresh, current, excluded] = await Promise.all([
     chrome.tabs.get(id), settings(), protectedTab(tab)
   ]);
-  if (before !== revision || !current.automatic || excluded ||
+  if (!await canDiscard() || before !== revision || !current.automatic || excluded ||
       fresh.url !== tab.url || fresh.lastAccessed !== tab.lastAccessed ||
       !eligible(hidden, Date.now() - fresh.lastAccessed!, current.seconds, vetoes(fresh))) return;
   const result = await chrome.tabs.discard(id);
@@ -47,16 +47,16 @@ async function consider(tab: chrome.tabs.Tab, seconds: number) {
 }
 
 let running = false;
-export async function sweep() {
+export async function sweep(canDiscard = async () => true) {
   if (running) return;
   running = true;
   try {
     const { automatic, seconds } = await settings();
-    if (!automatic) return;
+    if (!automatic || !await canDiscard()) return;
     await init();
     for (const tab of await chrome.tabs.query({})) {
       try {
-        await consider(tab, seconds);
+        await consider(tab, seconds, canDiscard);
       } catch {
         // Missing receivers, closed tabs and Chrome refusals leave the tab alone.
       }
@@ -101,9 +101,9 @@ async function badges() {
   }
 }
 
-export function start() {
+export function start(canDiscard = async () => true) {
   chrome.alarms.onAlarm.addListener(event => {
-    if (event.name === alarm) void sweep();
+    if (event.name === alarm) void sweep(canDiscard);
   });
   chrome.tabs.onUpdated.addListener((_, change) => {
     if (change.url !== undefined || change.status === "complete") void badges();

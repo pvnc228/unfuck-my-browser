@@ -84,3 +84,11 @@ test("an exception event during the final tab read cancels a stale approval", as
   await sweep();
   assert.deepEqual(calls, []);
 });
+
+test("locking the vault during a probe stops the discard", async () => {
+  const { tabs, calls } = browser();
+  let unlocked = true;
+  tabs.sendMessage = async () => { unlocked = false; return 85000; };
+  await sweep(async () => unlocked);
+  assert.deepEqual(calls, []);
+});

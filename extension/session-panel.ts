@@ -1,8 +1,8 @@
-export function sessionPanel() {
+export function sessionPanel(container: HTMLElement) {
   const panel = document.createElement("section");
-  document.querySelector("main")!.append(panel);
+  container.append(panel);
   const title = document.createElement("h2");
-  title.textContent = "Сеансы · тестовые вкладки";
+  title.textContent = "Сеансы";
   const status = document.createElement("p");
   status.role = "status";
   const select = document.createElement("select");

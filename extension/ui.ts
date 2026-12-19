@@ -1,3 +1,4 @@
+import { vaultPanel } from "./vault-panel.js";
 import { address, keys, settings } from "./settings.js";
 import { check } from "./client.js";
 
@@ -140,3 +141,5 @@ async function copies() {
 }
 
 setup().catch(failed);
+
+vaultPanel(!!options);
