@@ -97,7 +97,27 @@ const s = require('./nspell')(read('aff'), read('dic'))
 console.log(s.correct(word), s.correct('umbzzq'), s.add('umbzzq').correct('umbzzq'))
 ```
 
-Take lang and word from the table. The first sequential process was stopped manually after five results and about 140 cumulative CPU seconds. A separate Italian constructor run timed out after 20 seconds. This does not establish a data defect. Next test the same set with a candidate Rust implementation, measuring loading and lookup separately.
+Take lang and word from the table. The first sequential process was stopped manually after five results and about 140 cumulative CPU seconds. A separate Italian constructor run timed out after 20 seconds.
+
+<a id="italian"></a>
+### Why the Italian dictionary loads slowly
+
+19 December 2026, same nspell SHA and Node 24.19.0. The [parser](https://github.com/wooorm/nspell/blob/9f57ccdedb53f4e0b498db55474443dbbfc4bd8a/lib/util/dictionary.js) passes words and flags to [add](https://github.com/wooorm/nspell/blob/9f57ccdedb53f4e0b498db55474443dbbfc4bd8a/lib/util/add.js). During loading, [apply](https://github.com/wooorm/nspell/blob/9f57ccdedb53f4e0b498db55474443dbbfc4bd8a/lib/util/apply.js) generates forms and recurses on compatible rule pairs of different types. All keys remain in data. Line 51 of [index.dic](https://unpkg.com/dictionary-it@2.0.0/index.dic), abbacchiare/ALKhlTXI, alone produces 8,673 keys. Restricting flags to A and T yields 1,178 keys, individually 38 and 31 including the stem. Without combinations, 68 remain. See [index.aff](https://unpkg.com/dictionary-it@2.0.0/index.aff), SFX A Y 81 and PFX T Y 148.
+
+Two runs used the first 1,000 physical lines after the header, including comments. Original rules produced 1,616,952 keys in 1.35–1.93 s. For diagnosis only, replacing Y with N in PFX headers in memory yielded 78,507 keys in 48–49 ms. A separate full dic run without flags yielded 95,406 keys in 82 ms. Eager combination generation dominates. Full completion time and peak memory remain unmeasured. Disabling rules changes spelling results.
+
+Reuse read from the example above with lang = 'it'. Time construction separately from key enumeration.
+
+```js
+const aff = read('aff').toString()
+const lines = read('dic').toString().split('\n')
+const dic = [1000, ...lines.slice(1, 1001)].join('\n') + '\n'
+for (const rules of [aff, aff.replace(/^PFX (.) Y (\d+)$/gm, 'PFX $1 N $2')]) {
+  const start = performance.now()
+  const dict = require('./nspell')(rules, dic)
+  console.log(performance.now() - start, Object.keys(dict.data).length)
+}
+```
 
 <a id="probe"></a>
 ## Reproducing browser probes
@@ -106,4 +126,9 @@ Windows, Python 3.13, Playwright 1.64.1, headless. No accounts or keys. Each run
 
 1. For the seven projects with manifest.json above, pass its directory to --disable-extensions-except and --load-extension. Use launch_persistent_context with channel=chromium, Chrome for Testing 156.0.8078.4. Use context.route to serve only `<textarea></textarea><button>ok</button>` at https://example.test/ and abort other intercepted requests.
 2. Record page console errors, type synthetic sample using press_sequentially, wait 1450 ms and press Tab. Inspect document.activeElement.tagName and context.service_workers. All seven runs focused BUTTON. Only Autocomplete AI produced page console errors. Target presence alone cannot establish worker functionality. A control without suggestions cannot verify acceptance.
-3. Separately, in installed Chrome 159.0.8154.108, channel=chrome, without extensions, use set_content with `<input id="a"><button id="b">ok</button>`. Type abc using press_sequentially. Count input events and run `a.setRangeText("XYZ",1,2,"end")`. Observed aXYZc, selectionStart 4 and zero events. Control+z left aXYZc intact. Tab focused button b. No contenteditable or real IME experiment was run.
+
+<a id="undo"></a>
+### Undoing corrections with Ctrl+Z
+
+1. Separately, in installed Chrome 159.0.8154.108, channel=chrome, without extensions, use set_content with `<input id="a"><button id="b">ok</button>`. Type abc using press_sequentially. Count input events and run `a.setRangeText("XYZ",1,2,"end")`. Observed aXYZc, selectionStart 4 and zero events. Control+z left aXYZc intact. Tab focused button b. Repeating in textarea gave the same undo result.
+2. In fresh input, textarea and simple contenteditable div elements, type abc and select b via setSelectionRange(1,2) or getSelection().setBaseAndExtent with matching text node offsets. Run document.execCommand('insertText', false, 'XYZ'), then Control+z. All three produced aXYZc → abc with insertText and historyUndo events. [MDN, Document.execCommand, Note](https://developer.mozilla.org/en-US/docs/Web/API/Document/execCommand) describes history preservation and deprecation. IME, controlled fields and complex editors remain untested.

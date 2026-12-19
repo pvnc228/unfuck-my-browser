@@ -26,9 +26,9 @@ Identical URLs warrant a warning. Different drafts, different fragments and matc
 <a id="p2-edit"></a>
 ## P2 · Editing and layouts
 
-[Events and Unicode](sources.md#p2) · [Chrome 159](alternatives.md#probe). setRangeText alone did not support native undo in the tested form. Verify selection and original text before replacement. Skip composition. Test Tab acceptance, aggressive replacement after space, one Ctrl+Z and caret restoration in input, textarea, controlled fields and nested contenteditable. Include IME, paste, emoji, e with a combining accent and backward selection. Keep the insertion method open until tested.
+[Events and Unicode](sources.md#p2) · [Chrome 159](alternatives.md#probe). setRangeText did not support undo in input or textarea. execCommand with insertText preserved history in three simple fields, but the API is deprecated. Verify selection and original text before replacement. Skip composition. Test Tab acceptance, aggressive replacement after space, one Ctrl+Z and caret restoration in input, textarea, controlled fields and nested contenteditable. Include IME, paste, emoji, e with a combining accent and backward selection. Keep the insertion method open until tested.
 
-Compare the original token with its mapping under an explicit keyboard pair. Punctuation, names and mixed scripts cause false replacements. Test both RU/EN directions and negative cases in all six languages. This pair is for testing. Supported layouts remain open. Evaluate [dictionaries](alternatives.md#dict) separately for licensing, loading, memory and accuracy. The Italian probe gives no basis for promising uniform startup times.
+Compare the original token with its mapping under an explicit keyboard pair. Punctuation, names and mixed scripts cause false replacements. Test both RU/EN directions and negative cases in all six languages. This pair is for testing. Supported layouts remain open. Evaluate [dictionaries](alternatives.md#dict) separately for licensing, loading, memory and accuracy. The [Italian experiment](alternatives.md#italian) showed the cost of eager generation. Compare on-demand rules in Rust while preserving valid combinations and measuring lookup latency.
 
 <a id="p3-reconcile"></a>
 ## P3 · Crash and restart
