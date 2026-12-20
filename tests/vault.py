@@ -348,6 +348,11 @@ async def windows_run(root, pw):
     subprocess.run(script, check=True)
     try:
         host = root / "host" / "umb-native.exe"
+        # Exercise replacement in the same registered directory before Chrome connects.
+        original = host.read_bytes()
+        host.write_bytes(b"old test host")
+        subprocess.run(script, check=True)
+        assert host.read_bytes() == original
         foreign = "a" * 32 if extension_id != "a" * 32 else "b" * 32
         payload = json.dumps(dict(action="protect", data="A" * 43 + "=")).encode()
         for caller, frame in [
@@ -397,6 +402,8 @@ async def windows_run(root, pw):
         await ctx.close()
     finally:
         subprocess.run(script + ["-Uninstall"], check=True)
+        assert not (root / "host" / "umb-native.exe").exists()
+        assert not (root / "host" / "org.umb.vault.json").exists()
     print(
         "Chrome to current-user DPAPI, missing host, manual lock, worker restart and crash",
         flush=True,

@@ -15,7 +15,7 @@ execFileSync(cli, ["target/wasm32-unknown-unknown/release/umb_wasm.wasm",
   "--target", "web", "--out-dir", generated], { stdio: "inherit" });
 execFileSync(process.execPath, ["node_modules/typescript/bin/tsc"], { stdio: "inherit" });
 
-const assets = ["guard.js", "manifest.json", "popup.html", "options.html", "ui.css",
+const assets = ["icon.png", "guard.js", "manifest.json", "popup.html", "options.html", "ui.css",
   "generated/umb_wasm.js", "generated/umb_wasm_bg.wasm"];
 mkdirSync("dist/generated", { recursive: true });
 for (const file of assets) copyFileSync(join("extension", file), join("dist", file));
@@ -30,7 +30,8 @@ const files = readdirSync("dist", { recursive: true }).map(f => f.replaceAll("\\
 assert.deepEqual(files.sort(), [...assets, "generated", "languages.js", "static.js", "messages.js", "welcome.js", "portability.js", "budget.js", "models.js", "model-panel.js", "providers.js", "dictionary.js", "crypto.js", "vault.js", "vault-panel.js", "sessions.js", "session-panel.js", "typing.js", "spelling.js", "worker.js", "diagnostic.js", "settings.js", "tabs.js", "client.js", "ui.js"].sort());
 const manifest = JSON.parse(readFileSync("dist/manifest.json", "utf8"));
 assert.deepEqual(manifest, {
-  manifest_version: 3, name: "Unfuck My Browser", version: "0.11.0",
+  manifest_version: 3, name: "Unfuck My Browser", version: "0.12.0",
+  description: "Manage idle and duplicate tabs, recover saved sessions and correct spelling as you type. Optional model suggestions.", icons: { "128": "icon.png" },
   "permissions": ["tabs", "storage", "alarms", "idle"],
   "optional_host_permissions": ["https://*/*", "http://127.0.0.1/*"],
   "optional_permissions": ["nativeMessaging"],

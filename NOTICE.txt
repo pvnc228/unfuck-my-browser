@@ -1,0 +1,24 @@
+Unfuck My Browser (UMB)
+Copyright (C) 2026 pvnc228
+SPDX-License-Identifier: GPL-3.0-or-later
+
+Original UMB code is free software. You may redistribute and modify it
+under the GNU General Public License as published by the Free Software
+Foundation, version 3 or (at your option) any later version. It comes
+without warranty, including merchantability or fitness for a particular
+purpose. See LICENSE. Project: https://github.com/pvnc228/unfuck-my-browser
+
+Obtain the matching umb-0.12.0-source.zip alongside the binary archives.
+It includes build scripts, locked Rust sources (vendor/) and unmodified
+dictionary data (dictionaries/). See docs/install.md for build instructions.
+Third-party material retains its own terms. Both binary archives include
+notices/ for the workspace dependency set, including build dependencies.
+Spellbook 0.4.2 is available under MPL 2.0 in vendor/spellbook-0.4.2.
+The extension also includes these dictionary packages and their notices:
+
+dictionary-de 3.0.0  GPL version 2 or 3 (use 3)        de.license
+dictionary-en 4.0.0  MIT and BSD, see SCOWL credits     en.license
+dictionary-es 4.0.0  GPL 3, LGPL 3 or MPL 1.1 (use GPL 3) es.license
+dictionary-fr 3.0.0  MPL 2.0                            fr.license
+dictionary-it 2.0.0  GPL 3                              it.license
+dictionary-ru 3.0.0  BSD 3-Clause                       ru.license

@@ -5,7 +5,7 @@ Reviewed on 19 December 2026. Living guides reflect that date. Target environmen
 <a id="scope"></a>
 ## Shared constraints
 
-- Google, [Program Policies, Quality Guidelines → Single Purpose](https://developer.chrome.com/docs/webstore/program-policies/policies) and [Use of Permissions](https://developer.chrome.com/docs/webstore/program-policies/permissions). Unrelated standalone features and speculative permissions risk rejection. Compare the purpose, consent screen and actual manifest before choosing packaging.
+- Google, [Quality Guidelines → Single Purpose](https://developer.chrome.com/docs/webstore/program-policies/quality-guidelines) and [Use of Permissions](https://developer.chrome.com/docs/webstore/program-policies/permissions). Unrelated standalone features and speculative permissions risk rejection. Compare the purpose, consent screen and actual manifest before choosing packaging.
 - Google, [User Data FAQ, questions 13 onward](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq) and [Declare permissions, optional permissions](https://developer.chrome.com/docs/extensions/develop/concepts/declare-permissions). History access must support a visible feature. Test permission denial separately from disabling a UMB setting.
 - Google, [Content scripts, Work in isolated worlds](https://developer.chrome.com/docs/extensions/develop/concepts/content-scripts) and [Messaging, Security considerations](https://developer.chrome.com/docs/extensions/develop/concepts/messaging). Variables are isolated but the DOM is shared. Untrusted messages must never select privileged operations through arbitrary URLs.
 
@@ -124,3 +124,10 @@ Checked 20 December 2026. [OpenAI](https://developers.openai.com/api/docs/guides
 ### P9 · Concurrent writes, 20 December 2026
 
 [Web Locks](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API) serialize cooperating same-origin contexts until the callback promise settles. Use one exclusive lock across popup and options for preference writes and revalidation. Chrome Sync on other devices does not share the lock. A change delivered after the final read can still win or be overwritten. Test two competing confirmations and actual extension pages.
+
+<a id="p11-check"></a>
+## P11 · Candidate review on 20 December 2026
+
+Google's [upload preparation](https://developer.chrome.com/docs/webstore/prepare) requires a root manifest. [Listing images](https://developer.chrome.com/docs/webstore/images) specify a padded 128 px icon, a 440 × 280 tile and a screenshot at 1280 × 800 or 640 × 400. [Program policies](https://developer.chrome.com/docs/webstore/program-policies/policies) require an accessible privacy policy, disclosures and a narrow purpose. Independent tab and typing workflows remain a review risk. No dashboard or approval checked.
+
+[GPLv3 §§6 and 14](https://choosealicense.com/licenses/gpl-3.0/) inform delivery of corresponding source alongside binaries and the author's version choice. Local cargo metadata --locked --offline on Rust 1.97.1 found 27 registry packages including Spellbook (MPL-2.0), foldhash (Zlib) and unicode-ident (additional Unicode terms). Inspect actual files as well as SPDX expressions. The [six dictionaries](alternatives.md#dict) include version-specific GPL terms. Preserve their own notices and unmodified data separately from UMB's grant.
