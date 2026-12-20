@@ -58,6 +58,8 @@ async def run(root, pw):
         await options.locator("#ai-kind").select_option("anthropic")
         await options.locator("#ai-model").fill("fixture")
         marker = "fictional-test-key-718"
+        logs = []
+        ctx.on("console", lambda message: logs.append(message.text))
         await options.locator("#ai-key").fill(marker)
         await options.locator("#ai-save").click()
         await options.locator("#ai-key[placeholder*=Сохранён]").wait_for()
@@ -130,6 +132,50 @@ async def run(root, pw):
         await denied()
         assert not calls
         await field.evaluate("e => e.value=e.value.slice(0,-1)")
+        # Pause the synthetic budget write, then the active-tab query in a second trial.
+        worker_url = options.url.removesuffix("options.html") + "worker.js"
+        worker = next(w for w in ctx.service_workers if w.url == worker_url)
+        for pause_query in (False, True):
+            await preview()
+            await worker.evaluate("""pause_query => {
+                delete globalThis.resumeWrite;
+                const api = crypto.subtle;
+                const encrypt = api.encrypt.bind(api);
+                api.encrypt = async (algorithm, ...args) => {
+                    if (new TextDecoder().decode(algorithm.additionalData) === "model/v1") {
+                        api.encrypt = encrypt;
+                        const pause = () => new Promise(resolve => { globalThis.resumeWrite = resolve });
+                        if (pause_query) {
+                            const query = chrome.tabs.query.bind(chrome.tabs);
+                            chrome.tabs.query = async filter => {
+                                if (filter.lastFocusedWindow) {
+                                    chrome.tabs.query = query;
+                                    await pause();
+                                }
+                                return query(filter);
+                            };
+                        } else await pause();
+                    }
+                    return encrypt(algorithm, ...args);
+                };
+            }""", pause_query)
+            await click("send")
+            async with asyncio.timeout(5):
+                while not await worker.evaluate("!!globalThis.resumeWrite"):
+                    await asyncio.sleep(.02)
+            await field.evaluate("e => e.value+='a'")
+            await worker.evaluate("globalThis.resumeWrite()")
+            await wait("document.querySelector('#model-popup p').innerText.includes('недоступен') || "
+                       "document.querySelector('pre').textContent === 'fixture reply'")
+            assert not calls, "stale draft reached receiver"
+            await denied()
+            totals = await options.evaluate("""() => new Promise(resolve => {
+                const port = chrome.runtime.connect({name:'models'});
+                port.onMessage.addListener(r => {port.disconnect();resolve(r.totals)});
+                port.postMessage({action:'get'});
+            })""")
+            assert totals["day"] == 0 and totals["held"] == 0
+            await field.evaluate("e => e.value=e.value.slice(0,-1)")
         await preview()
         await click("send")
         await wait("document.querySelector('pre').textContent === 'fixture reply'")
@@ -195,6 +241,13 @@ async def run(root, pw):
         server.close()
         await server.wait_closed()
         await ctx.close()
+
+    assert all(marker not in line for line in logs)
+    for path in (root / "profile").rglob("*"):
+        if path.is_file():
+            data = path.read_bytes()
+            assert marker.encode() not in data and marker.encode("utf-16le") not in data, path.name
+    print("No literal test key in browser console or closed profile")
 
 
 async def missing_grant(root, pw):

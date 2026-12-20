@@ -110,6 +110,21 @@ globalThis.fetch = async (url, opts) => {
         await send(0, "Расход неизвестен")
         assert await worker.evaluate("calls") == 0
         await save(inputRate="1", cacheRate="0.5", outputRate="2", ceiling="1000")
+        # Simulate the origin grant disappearing on the post-reservation check.
+        await worker.evaluate("""() => {
+            const contains = chrome.permissions.contains.bind(chrome.permissions);
+            let checks = 0;
+            chrome.permissions.contains = async request => {
+                if (request.origins?.includes("https://model.invalid/*") && ++checks === 3) {
+                    chrome.permissions.contains = contains;
+                    return false;
+                }
+                return contains(request);
+            };
+        }""")
+        await send(0, "недоступен")
+        assert await worker.evaluate("calls") == 0
+        # The next attempt needs the entire budget, including the released hold.
         await send(0)
         async with asyncio.timeout(5):
             while not await worker.evaluate("calls"):

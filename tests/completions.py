@@ -20,12 +20,24 @@ HTML = """<form><h2>Topic</h2><div role="log"><p>Old</p><p>First</p>
 
 async def manual(root, pw):
     calls = []
+    received = asyncio.Event()
+    cancelled = asyncio.Event()
 
     async def receive(reader, writer):
         headers = (await reader.readuntil(b"\r\n\r\n")).lower()
         size = int(headers.split(b"content-length: ")[1].splitlines()[0])
         body = json.loads(await reader.readexactly(size))
         calls.append(body["messages"][0]["content"])
+        if not received.is_set():
+            received.set()
+            try:
+                assert await reader.read(1) == b""
+            except ConnectionResetError:
+                pass
+            finally:
+                writer.close()
+            cancelled.set()
+            return
         writer.write(
             b'HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{"message":{"content":" world"}}'
         )
@@ -118,6 +130,15 @@ async def manual(root, pw):
         }""",
             HTML,
         )
+        # Keep the receiver open. Editing must cancel the pending network request.
+        pending = await preview()
+        await click("send")
+        await asyncio.wait_for(received.wait(), 5)
+        await field.evaluate("e => e.dispatchEvent(new InputEvent('input', {bubbles:true}))")
+        await asyncio.wait_for(cancelled.wait(), 5)
+        await wait("document.querySelector('#model-popup p').innerText.includes('недоступен')")
+        assert calls == [pending]
+        calls.clear()
         expected = await preview()
         await click("send")
         await target("popup.html", False)

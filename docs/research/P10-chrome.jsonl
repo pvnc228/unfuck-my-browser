@@ -1,0 +1,56 @@
+{"build": "before", "chrome": "159.0.8154.108", "trial": 1, "umb": false, "tabs": 1, "first_ms": [18.9, 222.8], "typing_ms": [2.2, 4.4], "space_ms": [1.3, 3.5], "rss_mib": 428.4, "cpu_pct": 0.75}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 1, "umb": false, "tabs": 10, "typing_ms": [1, 3.1], "space_ms": [2.3, 2.8], "rss_mib": 936.3, "cpu_pct": 1.45}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 1, "umb": false, "tabs": 50, "typing_ms": [1.5, 4.7], "space_ms": [2.4, 2.8], "rss_mib": 3134.9, "cpu_pct": 2.87}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 1, "umb": true, "tabs": 1, "first_ms": [0.8, 242.5], "typing_ms": [2.4, 2.8], "space_ms": [2.6, 2.8], "rss_mib": 565.4, "cpu_pct": 0.91}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 1, "umb": true, "tabs": 10, "typing_ms": [1.7, 4.5], "space_ms": [6.4, 7], "rss_mib": 1106.7, "cpu_pct": 1.44}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 1, "umb": true, "tabs": 50, "typing_ms": [1.5, 2.9], "space_ms": [2.3, 6.8], "rss_mib": 3477.5, "cpu_pct": 2.53}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 2, "umb": true, "tabs": 1, "first_ms": [1.3, 253.4], "typing_ms": [2.6, 2.9], "space_ms": [2.6, 2.8], "rss_mib": 562.0, "cpu_pct": 0.93}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 2, "umb": true, "tabs": 10, "typing_ms": [1.7, 2.4], "space_ms": [2.2, 2.6], "rss_mib": 1102.5, "cpu_pct": 1.31}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 2, "umb": true, "tabs": 50, "typing_ms": [0.7, 3.3], "space_ms": [2.4, 6.6], "rss_mib": 3475.4, "cpu_pct": 2.68}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 2, "umb": false, "tabs": 1, "first_ms": [4.3, 221.8], "typing_ms": [1.7, 4.5], "space_ms": [1.3, 4], "rss_mib": 423.6, "cpu_pct": 1.07}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 2, "umb": false, "tabs": 10, "typing_ms": [1.3, 2.1], "space_ms": [2.5, 2.9], "rss_mib": 929.6, "cpu_pct": 1.24}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 2, "umb": false, "tabs": 50, "typing_ms": [1.2, 4.6], "space_ms": [2.2, 2.7], "rss_mib": 3135.6, "cpu_pct": 3.21}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 3, "umb": false, "tabs": 1, "first_ms": [44.5, 5.1], "typing_ms": [2.8, 37.3], "space_ms": [2.3, 2.6], "rss_mib": 424.1, "cpu_pct": 0.8}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 3, "umb": false, "tabs": 10, "typing_ms": [1, 4.2], "space_ms": [1.4, 4.4], "rss_mib": 935.3, "cpu_pct": 1.39}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 3, "umb": false, "tabs": 50, "typing_ms": [1, 4.7], "space_ms": [2.4, 2.9], "rss_mib": 3126.4, "cpu_pct": 2.75}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 3, "umb": true, "tabs": 1, "first_ms": [0.8, 255.3], "typing_ms": [2.6, 3], "space_ms": [2.2, 6.8], "rss_mib": 556.9, "cpu_pct": 0.95}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 3, "umb": true, "tabs": 10, "typing_ms": [2, 4], "space_ms": [2.4, 2.7], "rss_mib": 1098.1, "cpu_pct": 1.6}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 3, "umb": true, "tabs": 50, "typing_ms": [0.9, 3.2], "space_ms": [2.4, 3], "rss_mib": 3452.8, "cpu_pct": 2.69}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 1, "umb": false, "first_space_ms": 41.2}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 1, "umb": true, "first_space_ms": 243.5}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 2, "umb": true, "first_space_ms": 271}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 2, "umb": false, "first_space_ms": 17.2}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 3, "umb": false, "first_space_ms": 32.7}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 3, "umb": true, "first_space_ms": 283.9}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 4, "umb": true, "first_space_ms": 251.5}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 4, "umb": false, "first_space_ms": 19.8}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 5, "umb": false, "first_space_ms": 19.7}
+{"build": "before", "chrome": "159.0.8154.108", "trial": 5, "umb": true, "first_space_ms": 276.2}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 1, "umb": false, "tabs": 1, "first_ms": [14.1, 5.6], "typing_ms": [1.8, 32.3], "space_ms": [2.4, 2.8], "rss_mib": 428.6, "cpu_pct": 0.81}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 1, "umb": false, "tabs": 10, "typing_ms": [1.3, 3.5], "space_ms": [2.2, 2.6], "rss_mib": 939.7, "cpu_pct": 1.52}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 1, "umb": false, "tabs": 50, "typing_ms": [1.5, 4.1], "space_ms": [2.3, 4.6], "rss_mib": 3141.7, "cpu_pct": 2.89}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 1, "umb": true, "tabs": 1, "first_ms": [0.8, 271.2], "typing_ms": [2.2, 4.4], "space_ms": [2.3, 6.9], "rss_mib": 560.0, "cpu_pct": 0.88}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 1, "umb": true, "tabs": 10, "typing_ms": [1.2, 3.7], "space_ms": [2.1, 6.8], "rss_mib": 1111.6, "cpu_pct": 1.35}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 1, "umb": true, "tabs": 50, "typing_ms": [1.1, 3.7], "space_ms": [4.7, 7.3], "rss_mib": 3480.6, "cpu_pct": 2.54}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 2, "umb": true, "tabs": 1, "first_ms": [119.2, 346.1], "typing_ms": [1.5, 4.5], "space_ms": [5.9, 6.9], "rss_mib": 557.4, "cpu_pct": 1.55}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 2, "umb": true, "tabs": 10, "typing_ms": [1.4, 1.9], "space_ms": [2.1, 5.7], "rss_mib": 1101.3, "cpu_pct": 1.55}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 2, "umb": true, "tabs": 50, "typing_ms": [1.7, 5.2], "space_ms": [2.4, 2.9], "rss_mib": 3484.4, "cpu_pct": 2.24}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 2, "umb": false, "tabs": 1, "first_ms": [28.6, 4.4], "typing_ms": [2.5, 33.7], "space_ms": [2.6, 2.9], "rss_mib": 427.8, "cpu_pct": 0.81}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 2, "umb": false, "tabs": 10, "typing_ms": [1.5, 4.2], "space_ms": [1.1, 4.5], "rss_mib": 945.5, "cpu_pct": 1.29}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 2, "umb": false, "tabs": 50, "typing_ms": [0.7, 3.8], "space_ms": [1.4, 4.6], "rss_mib": 3153.0, "cpu_pct": 2.45}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 3, "umb": false, "tabs": 1, "first_ms": [43, 6.6], "typing_ms": [2, 36.8], "space_ms": [1.7, 3.9], "rss_mib": 423.4, "cpu_pct": 0.78}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 3, "umb": false, "tabs": 10, "typing_ms": [2.4, 3.7], "space_ms": [2.6, 2.9], "rss_mib": 938.8, "cpu_pct": 1.25}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 3, "umb": false, "tabs": 50, "typing_ms": [0.7, 2.4], "space_ms": [2.5, 2.8], "rss_mib": 3152.4, "cpu_pct": 2.71}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 3, "umb": true, "tabs": 1, "first_ms": [0.7, 246.1], "typing_ms": [2.4, 3.1], "space_ms": [2.6, 6.5], "rss_mib": 557.4, "cpu_pct": 0.82}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 3, "umb": true, "tabs": 10, "typing_ms": [1.2, 2.9], "space_ms": [2.2, 2.7], "rss_mib": 1103.2, "cpu_pct": 1.34}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 3, "umb": true, "tabs": 50, "typing_ms": [1.2, 2.9], "space_ms": [6.3, 7.1], "rss_mib": 3478.7, "cpu_pct": 2.54}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 1, "umb": false, "first_space_ms": 67.5}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 1, "umb": true, "first_space_ms": 399.8}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 2, "umb": true, "first_space_ms": 300.8}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 2, "umb": false, "first_space_ms": 32.6}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 3, "umb": false, "first_space_ms": 37.6}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 3, "umb": true, "first_space_ms": 329.4}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 4, "umb": true, "first_space_ms": 300.5}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 4, "umb": false, "first_space_ms": 27.6}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 5, "umb": false, "first_space_ms": 0.5}
+{"build": "after", "chrome": "159.0.8154.108", "trial": 5, "umb": true, "first_space_ms": 241.5}

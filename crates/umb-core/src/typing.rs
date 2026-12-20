@@ -18,39 +18,44 @@ impl Lexicon {
         if !eligible_word(word) || self.known(word) {
             return None;
         }
-        let mut letters: Vec<_> = word.chars().collect();
-        let n = letters.len();
+        let n = word.chars().count();
+        let first = word.chars().next()?;
         if let Some(mapped) = layout(word).filter(|s| self.known(s)) {
             return Some(mapped);
         }
         // Prefer adjacent transpositions and repeated letters over other edits.
         let mut best = None;
-        for i in 0..n {
-            if i + 1 < n {
-                letters.swap(i, i + 1);
-                self.consider(&letters.iter().collect::<String>(), &mut best)?;
-                letters.swap(i, i + 1);
-                if letters[i] == letters[i + 1] {
-                    let mut shorter = letters.clone();
-                    shorter.remove(i);
-                    self.consider(&shorter.iter().collect::<String>(), &mut best)?;
+        let mut candidate = String::with_capacity(word.len() + 2);
+        let mut chars = word.char_indices().peekable();
+        while let Some((start, letter)) = chars.next() {
+            if let Some((next_start, next_letter)) = chars.peek().copied() {
+                candidate.clear();
+                candidate.push_str(&word[..start]);
+                if letter == next_letter {
+                    candidate.push_str(&word[next_start..]);
+                } else {
+                    candidate.push(next_letter);
+                    candidate.push(letter);
+                    candidate.push_str(&word[next_start + next_letter.len_utf8()..]);
                 }
+                self.consider(&candidate, &mut best)?;
             }
-            let mut longer = letters.clone();
-            longer.insert(i, letters[i]);
-            self.consider(&longer.iter().collect::<String>(), &mut best)?;
+            candidate.clear();
+            candidate.push_str(&word[..start]);
+            candidate.push(letter);
+            candidate.push_str(&word[start..]);
+            self.consider(&candidate, &mut best)?;
         }
-        if best.is_some() || !(5..=14).contains(&n) || letters[0].is_uppercase() {
+        if best.is_some() || !(5..=14).contains(&n) || first.is_uppercase() {
             return best;
         }
 
         // Bound the wider search to short lowercase words with a unique one-letter repair.
-        let alphabet = if matches!(letters[0], 'а'..='я' | 'ё') {
+        let alphabet = if matches!(first, 'а'..='я' | 'ё') {
             "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
         } else {
             "abcdefghijklmnopqrstuvwxyzàáâäçèéêëìíîïñòóôöùúûüßœ"
         };
-        let mut candidate = String::with_capacity(word.len() + 2);
         for (start, letter) in word.char_indices() {
             let end = start + letter.len_utf8();
             candidate.clear();
@@ -151,6 +156,37 @@ pub fn demo_suggestion(lexicon: &Lexicon, input: &str) -> Option<String> {
         return Some(format!("{word} world"));
     }
     lexicon.correct(word)
+}
+
+#[test]
+fn reuses_candidate_buffer_without_changing_edit_results() {
+    let mut lexicon = Lexicon::default();
+    lexicon
+        .add("SET UTF-8\n", "4\nhello\nworld\nkitty\nпривет\n")
+        .unwrap();
+
+    assert_eq!(lexicon.correct("hlelo").as_deref(), Some("hello"));
+    assert_eq!(lexicon.correct("helo").as_deref(), Some("hello"));
+    assert_eq!(lexicon.correct("helloo").as_deref(), Some("hello"));
+    assert_eq!(lexicon.correct("hallo").as_deref(), Some("hello"));
+    assert_eq!(lexicon.correct("kity").as_deref(), Some("kitty"));
+    assert_eq!(lexicon.correct("првиет").as_deref(), Some("привет"));
+}
+
+#[test]
+fn returns_none_for_ambiguous_adjacent_repairs() {
+    let mut lexicon = Lexicon::default();
+    lexicon.add("SET UTF-8\n", "2\nlhelo\nhello\n").unwrap();
+
+    assert_eq!(lexicon.correct("hlelo"), None);
+}
+
+#[test]
+fn repeated_letter_deletion_does_not_accept_a_two_letter_drop() {
+    let mut lexicon = Lexicon::default();
+    lexicon.add("SET UTF-8\n", "2\nhello\nhelo\n").unwrap();
+
+    assert_eq!(lexicon.correct("helllo").as_deref(), Some("hello"));
 }
 
 #[test]

@@ -235,7 +235,10 @@ chrome.runtime.onConnect.addListener(port => {
     const sending = msg.action === "send";
     if (config.mode === "off" || (sending ? !prior || prior.signal !== signal : msg.action !== "preview")) throw Error();
     const destination = config.kind === "builtin" ? undefined : endpoint(config);
-    if (destination && !await chrome.permissions.contains({ origins: [destination.protocol + "//" + destination.hostname + "/*"] })) throw Error();
+    const permitted = () => !destination || chrome.permissions.contains({
+      origins: [destination.protocol + "//" + destination.hostname + "/*"]
+    });
+    if (!await permitted()) throw Error();
     await init();
     const { id, url, host } = await source();
     if (!admits(config.mode, host, config.sites) ||
@@ -243,8 +246,9 @@ chrome.runtime.onConnect.addListener(port => {
     check(ticket);
     lifetime.signal.throwIfAborted();
     const completing = sending ? prior!.completion : msg.completion === true;
-    const draft = await chrome.tabs.sendMessage(id, { type: "draft", url, completion: completing,
+    const readDraft = () => chrome.tabs.sendMessage(id, { type: "draft", url, completion: completing,
       context: config.context ?? "draft", field: sending ? prior!.field : "" }, { frameId: 0 });
+    const draft = await readDraft();
     if (!draft?.field || typeof draft.text !== "string" || !draft.text.trim() ||
         draft.text.length > 4096 || !draft.text.isWellFormed()) throw Error();
     const text = completing ? promptFor(config, host, draft) : mask(draft.text);
@@ -271,20 +275,38 @@ chrome.runtime.onConnect.addListener(port => {
       return reply(preview);
     }
     if (prior!.digest !== digest || prior!.field !== draft.field) throw Error();
+    const target = completing ? watching.get(draft.field) : undefined;
     if (completing) {
-      const target = watching.get(draft.field);
       if (!target || target.port.sender?.tab?.id !== id) throw Error();
       signal.addEventListener("abort", target.stop, { once: true, signal: target.life });
     }
     const settle = await reserve(ticket, config);
     if (typeof settle === "string") return reply({ limit: settle });
-    lifetime.signal.throwIfAborted();
-    signal.throwIfAborted();
+    const ensureLive = () => {
+      check(ticket);
+      lifetime.signal.throwIfAborted();
+      signal.throwIfAborted();
+      target?.life.throwIfAborted();
+    };
+    // Reservation persists asynchronously. Approval must still match at dispatch.
+    try {
+      if (!await permitted()) throw Error();
+      const active = await source();
+      if (active.id !== id || active.url !== url) throw Error();
+      ensureLive();
+      const latest = await readDraft();
+      if (latest?.field !== draft.field || latest.text !== draft.text || latest.context !== draft.context) throw Error();
+      ensureLive();
+    } catch (error) {
+      // The vault queue still excludes other ledger writers. No request has started.
+      await modelAccess(ticket, config, true);
+      throw error;
+    }
     if (!destination) {
       if (completing) local = prior;
       return reply({ prompt: text });
     }
-    const abort = AbortSignal.any([signal, lifetime.signal, AbortSignal.timeout(25000)]);
+    const abort = AbortSignal.any([signal, lifetime.signal, ...(target ? [target.life] : []), AbortSignal.timeout(25000)]);
     // Do not hold the vault queue during network I/O.
     void generate(config, text, abort, usage => {
       serialize(async currentTicket => {
