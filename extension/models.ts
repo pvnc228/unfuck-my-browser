@@ -1,13 +1,16 @@
-import init, { admits, mask, completion } from "./generated/umb_wasm.js";
+import init, { admits, mask, completion, pause } from "./generated/umb_wasm.js";
 import { endpoint, generate, type Provider } from "./providers.js";
 import { address } from "./settings.js";
 import { check, modelAccess, serialize } from "./vault.js";
 
-export type Config = Provider & { mode: string; sites: string; trigger?: string;
+import { admit, currentLedger, validateLimits, type Ledger, type Limits } from "./budget.js";
+
+export type Config = Provider & Limits & { mode: string; sites: string; trigger?: string;
   context?: string; rules?: string; domains?: string };
 const offline: Config = { mode: "off", sites: "", kind: "openai", base: "https://api.openai.com/v1", key: "", model: "" };
 
 function validate(c: Config) {
+  validateLimits(c);
   if (![c.mode, c.sites, c.kind, c.base, c.key, c.model].every(v => typeof v === "string") ||
       !["off", "allow", "deny"].includes(c.mode) || c.sites.length > 8192) throw Error();
   if (!["manual", "fixed", "adaptive"].includes(c.trigger ?? "manual") ||
@@ -105,6 +108,15 @@ function promptFor(config: Config, host: string, draft: { text: string; context:
 type Watch = { port: chrome.runtime.Port; life: AbortSignal; stop: () => void };
 const watching = new Map<string, Watch>();
 
+async function reserve(ticket: number, config: Config & { ledger?: Ledger }) {
+  const ledger = currentLedger(config.ledger, Date.now());
+  const cloud = !["builtin", "ollama", "llama"].includes(config.kind);
+  const result = admit(ledger, config, cloud);
+  if (typeof result === "string") return result;
+  await modelAccess(ticket, { ...config, ledger }, true);
+  return result;
+}
+
 function inline(port: chrome.runtime.Port) {
   const sender = port.sender;
   if (sender?.id !== chrome.runtime.id || !sender.tab || sender.tab.incognito ||
@@ -145,7 +157,7 @@ function inline(port: chrome.runtime.Port) {
       if (first) {
         policy = signal;
         signal.addEventListener("abort", stop, { once: true, signal: life.signal });
-        const delay = value.trigger === "fixed" ? 800 : Math.min(1600, Math.max(450, (msg.interval || 250) * 3));
+        const delay = value.trigger === "fixed" ? 800 : pause(Math.round(msg.interval), msg.ignored);
         const context = value.context ?? "draft";
         // Cold creation can resolve several seconds before Chrome accepts a prompt.
         // Leave the vault queue free while waiting. Generate rechecks admission.
@@ -154,7 +166,9 @@ function inline(port: chrome.runtime.Port) {
         }).catch(stop);
       } else {
         policy = undefined;
-        port.postMessage({ prompt: promptFor(value, host, msg), model: value.model });
+        const prompt = promptFor(value, host, msg);
+        if (typeof await reserve(ticket, value) === "string" || life.signal.aborted || signal.aborted) return stop();
+        port.postMessage({ prompt, model: value.model });
       }
     }, stop);
   });
@@ -199,12 +213,15 @@ chrome.runtime.onConnect.addListener(port => {
       if (msg.action === "save") {
         const next = validate(msg.config);
         if (msg.keep && next.kind === config.kind && next.base === config.base) next.key = config.key;
-        await modelAccess(ticket, validate(next));
+        await modelAccess(ticket, { ...validate(next), ledger: value?.ledger });
         check(ticket);
         return reply({ saved: true });
       }
       if (msg.action !== "get") throw Error();
-      return reply({ config: { ...config, key: "" }, hasKey: !!config.key });
+      const { ledger, ...settings } = value ?? offline;
+      const { day, week, month, spent, held, unknown } = currentLedger(ledger, Date.now());
+      return reply({ config: { ...settings, key: "" }, hasKey: !!config.key,
+        totals: { day, week, month, spent, held, unknown } });
     }
 
     const pending = local;
@@ -259,13 +276,25 @@ chrome.runtime.onConnect.addListener(port => {
       if (!target || target.port.sender?.tab?.id !== id) throw Error();
       signal.addEventListener("abort", target.stop, { once: true, signal: target.life });
     }
+    const settle = await reserve(ticket, config);
+    if (typeof settle === "string") return reply({ limit: settle });
+    lifetime.signal.throwIfAborted();
+    signal.throwIfAborted();
     if (!destination) {
       if (completing) local = prior;
       return reply({ prompt: text });
     }
     const abort = AbortSignal.any([signal, lifetime.signal, AbortSignal.timeout(25000)]);
     // Do not hold the vault queue during network I/O.
-    void generate(config, text, abort).then(result => {
+    void generate(config, text, abort, usage => {
+      serialize(async currentTicket => {
+        if (!(await chrome.storage.session.get("vaultRoot")).vaultRoot) return;
+        const { value: latest } = await modelAccess(currentTicket);
+        if (!latest?.ledger) return;
+        settle(latest.ledger, usage);
+        await modelAccess(currentTicket, latest, true);
+      }, () => { /* Keep the original reservation on lock or write failure. */ });
+    }).then(result => {
       if (!abort.aborted && completing) deliver(prior!, result);
       else if (!abort.aborted) reply({ result });
       else failed();

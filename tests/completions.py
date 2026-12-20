@@ -209,15 +209,15 @@ Object.defineProperty(globalThis, "LanguageModel", {value: {
         field = page.locator("textarea")
         tip = page.locator(TIP)
 
-        async def configure(trigger):
+        async def configure(trigger, daily=None):
             assert await options.evaluate(
-                """trigger => new Promise(resolve => {
+                """([trigger,daily]) => new Promise(resolve => {
                 const port = chrome.runtime.connect({name:'models'});
                 port.onMessage.addListener(msg => {port.disconnect();resolve(msg.saved)});
                 port.postMessage({action:'save',config:{kind:'builtin',mode:'allow',sites:'umb.invalid',
-                  model:'en',key:'',base:'',trigger,context:'chat'}});
+                  model:'en',key:'',base:'',trigger,context:'chat',daily:daily ?? undefined}});
             })""",
-                trigger,
+                [trigger, daily],
             )
 
         async def type_text(value):
@@ -236,6 +236,12 @@ Object.defineProperty(globalThis, "LanguageModel", {value: {
         await page.wait_for_function("document.documentElement.dataset.late==='yes'")
         await page.keyboard.press("Tab")
         assert await field.input_value() == "fresh next"
+        await configure("fixed", daily=2)
+        await type_text("blocked")
+        await asyncio.sleep(1.3)
+        assert await page.get_attribute("html", "data-calls") == "2"
+        assert await tip.count() == 0
+        await configure("fixed")
         await page.evaluate("document.documentElement.dataset.defer='yes'")
         await type_text("abort")
         await page.wait_for_function(
@@ -251,6 +257,18 @@ Object.defineProperty(globalThis, "LanguageModel", {value: {
         await tip.wait_for()
         await page.keyboard.press("Escape")
         await tip.wait_for(state="detached")
+        await type_text("second")
+        await tip.wait_for()
+        await page.keyboard.press("Escape")
+        await type_text("backoff")
+        await tip.wait_for()
+        assert float(await page.get_attribute("html", "data-elapsed")) >= 1450
+        await page.keyboard.press("Tab")
+        assert await field.input_value() == "backoff next"
+        await type_text("dismiss")
+        await tip.wait_for()
+        assert float(await page.get_attribute("html", "data-elapsed")) < 1400
+        await page.keyboard.press("Escape")
         await page.keyboard.press("Shift+Tab")
         assert await field.input_value() == "dismiss"
         await type_text("changed")

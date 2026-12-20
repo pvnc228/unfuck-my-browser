@@ -9,7 +9,7 @@ const MAX_MODEL_ID = 128;
 const MAX_BASE_URL = 2048;
 const MAX_API_KEY = 8192;
 const MAX_RESPONSE_BYTES = 1024 * 1024;
-const MAX_OUTPUT_TOKENS = 1024;
+export const MAX_OUTPUT_TOKENS = 1024;
 const ANTHROPIC_VERSION = "2023-06-01";
 
 type NetworkProvider = "openai" | "anthropic" | "gemini" | "ollama" | "llama";
@@ -251,7 +251,7 @@ async function boundedBody(response: Response): Promise<string> {
   }
 }
 
-export async function generate(p: Provider, text: string, signal: AbortSignal): Promise<string> {
+export async function generate(p: Provider, text: string, signal: AbortSignal, report?: (usage: Usage) => void): Promise<string> {
   const kind = validateProvider(p);
   if (typeof text !== "string" || !text.isWellFormed() || !(signal instanceof AbortSignal)) {
     return invalidConfiguration();
@@ -282,5 +282,55 @@ export async function generate(p: Provider, text: string, signal: AbortSignal): 
     if (error instanceof Error && error.message === "provider response too large") throw error;
     throw new Error("invalid provider response");
   }
+  const usage = readUsage(kind, payload);
+  if (usage) report?.(usage);
   return responseText(kind, payload);
+}
+
+export type Usage = { input: number; output: number };
+
+function tokens(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
+}
+
+export function readUsage(kind: NetworkProvider, payload: unknown): Usage | undefined {
+  const root = object(payload);
+  const u = object(kind === "gemini" ? root?.usageMetadata : root?.usage);
+  if (!u) return;
+  if (kind === "gemini") {
+    const { promptTokenCount: input, totalTokenCount: total, candidatesTokenCount: reply } = u;
+    if (tokens(input) && tokens(total) && tokens(reply) && total >= input + reply)
+      return { input, output: total - input };
+  } else if (kind === "anthropic") {
+    const { input_tokens: input, output_tokens: output, cache_creation_input_tokens: write = 0,
+      cache_read_input_tokens: read = 0 } = u;
+    if (tokens(input) && tokens(output) && write === 0 && tokens(read) && tokens(input + read))
+      return { input: input + read, output };
+  } else if (kind === "openai") {
+    const { prompt_tokens: input, completion_tokens: output, total_tokens: total } = u;
+    if (tokens(input) && tokens(output) && (total === undefined || total === input + output))
+      return { input, output };
+  }
+}
+
+export const routerBase = "https://openrouter.ai/api/v1";
+
+export async function routerPrices(model: string) {
+  const response = await fetch(routerBase + "/models", {
+    credentials: "omit", redirect: "error", cache: "no-store", referrerPolicy: "no-referrer",
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) return invalidResponse();
+  const data = object(JSON.parse(await boundedBody(response)))?.data;
+  if (!Array.isArray(data)) return invalidResponse();
+  const row = object(data.find(item => object(item)?.id === model));
+  const price = object(row?.pricing);
+  function rate(value: unknown) {
+    if (typeof value !== "string" || !/^0(?:\.\d{1,12})?$/.test(value)) return invalidResponse();
+    const micros = Number(value.slice(2).padEnd(12, "0"));
+    if (!tokens(micros)) return invalidResponse();
+    return micros / 1e6;
+  }
+  if (!tokens(row?.context_length) || !row.context_length || Number(price?.request ?? 0) !== 0) return invalidResponse();
+  return { inputRate: rate(price?.prompt), outputRate: rate(price?.completion), ceiling: row.context_length };
 }

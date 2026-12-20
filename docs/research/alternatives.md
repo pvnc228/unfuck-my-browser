@@ -214,3 +214,17 @@ In disposable copies, the same early request waited for empty creation and destr
 20 December 2026. Build with npm.cmd run build and run [tests/completions.py](../../tests/completions.py) in a disposable Windows Chrome profile. A pre-granted loopback receiver saw precisely the popup preview, with the fictional token masked and another domain’s rules absent. Replacing the log with a clone prevented the first send despite an identical draft. A heading alone worked without a log. The proposed suffix stayed out of FormData until plain Tab. Ctrl+Z restored the draft and the next Tab moved focus.
 
 The simulated model returned a slow first result after a newer one. Only the newer suffix was inserted. A separate delayed creation after Escape was destroyed. Chrome scrolled the textarea to reveal a wrapped caret, which initially cancelled the debounce. Ignore the field’s own scroll before capture and retain cancellation after capture. The fixture checks horizontal fit at 125 percent CSS zoom, page scrolling, field changes, selection, context mutation, settings changes and lock. CSS zoom does not establish browser zoom coverage. No inference quality or site compatibility claims follow from these fixtures.
+
+<a id="p8-probe"></a>
+## P8.R · 20 December 2026
+
+At a63eb46, models.ts serializes popup sends and automatic generation through vault.ts. Preparation and previews do not submit input. Fetch runs outside the queue. Saving model settings invalidates all ports, so accounting writes must preserve the policy signal. providers.ts caps generated output at 1024 but offers no tokenizer or guaranteed input ceiling for arbitrary HTTPS services. The same prompt can have different billing across models. A character heuristic cannot establish an upper bound.
+
+[OpenRouter's model schema](https://openrouter.ai/docs/guides/overview/models) supplies context_length and decimal USD per token. Reproduce in Node with `fetch('https://openrouter.ai/api/v1/models',{redirect:'error'}).then(async r=>console.log(r.status,(await r.json()).data[0].pricing))`. Public GET returned 200, 960063 characters, sample prompt 0.0000001 and completion 0.0000004. This verifies metadata availability only. Routing, extra fees and future prices can change. Use only for that selected API, on explicit request, without credentials or draft. No general pricing contract for custom compatible endpoints was identified.
+
+<a id="p8-results"></a>
+### P8 verification
+
+On 20 December 2026 the built routerPrices function in dist/providers.js parsed paid and free rows from the live 479-model list in Node. One TLS connection reset before the successful retry. The sample rates were USD 0.10 and 0.40 per million, and zero for both directions on the free row. Both rows reported context length 1048576. The current 1 MiB decoder cap can reject a larger catalog. Manual pricing remains available.
+
+In Chrome 159.0.8154.108, run python tests/budget.py. The disposable package pre-grants two hosts, mocks the public GET and substitutes a synthetic worker response for model.invalid. Two popup documents address separate active draft tabs in turn. Hold the first response with USD 0.003048 reserved. The second send is denied with one observed fetch. A 2-input, 3-output report at rates 1 and 2 settles to USD 0.000008. Both request limits deny a retry. The next admitted request has no usage and retains USD 0.003048 across restart. The UI kept a manual price over imported metadata and cleared the quote on a model change. No provider invoice or interactive grant was tested.

@@ -19,6 +19,7 @@
   let automatic: Auto | undefined;
   let inline: Inline | undefined;
   let previousInput: { host: HTMLElement; at: number } | undefined;
+  let ignored = 0;
   let internalInsert = false;
   let undo: Edit | undefined;
   let undoGesture = false;
@@ -452,7 +453,7 @@
             if (!showInline(bound, result)) stopAuto(active);
           } catch { stopAuto(active); }
         });
-        port.postMessage({ action: "auto", interval: active.interval });
+        port.postMessage({ action: "auto", interval: active.interval, ignored });
       } catch { stopAuto(active); }
     }, 300);
   }
@@ -483,6 +484,7 @@
     } finally {
       internalInsert = false;
     }
+    ignored = 0;
     undo = { host, node: currentDraft.node, start: draft.length, end: draft.length, snapshot: draft, boundary: false };
     return true;
   }
@@ -539,6 +541,10 @@
     if (undo && !undoGesture && event.key !== "Control") undo.proof = undefined;
     const plainTab = event.key === "Tab" && !event.defaultPrevented && !event.isComposing &&
       !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
+    if (inline && automatic?.bound === inline.bound && visible(inline.tip) &&
+        (event.key === "Escape" || (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey))) {
+      ignored = Math.min(4, ignored + 1);
+    }
     if (inline && plainTab && acceptInline()) {
       event.preventDefault();
       event.stopImmediatePropagation();

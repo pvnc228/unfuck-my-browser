@@ -77,3 +77,13 @@ pub fn completion(
 ) -> Option<String> {
     umb_core::models::completion(host, rules, domains, context, draft)
 }
+
+#[wasm_bindgen]
+pub fn charge(input: u32, output: u32, prompt_rate: u32, reply_rate: u32) -> u64 {
+    umb_core::budget::charge(input, output, prompt_rate, reply_rate)
+}
+
+#[wasm_bindgen]
+pub fn pause(interval: u32, ignored: u32) -> u32 {
+    umb_core::budget::pause(interval, ignored)
+}

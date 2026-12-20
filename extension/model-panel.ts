@@ -1,4 +1,4 @@
-import { endpoint } from "./providers.js";
+import { endpoint, routerBase, routerPrices } from "./providers.js";
 import type { Config } from "./models.js";
 
 export function modelSettings(panel: HTMLElement) {
@@ -12,8 +12,33 @@ export function modelSettings(panel: HTMLElement) {
   const mode = control("mode");
   const sites = control("sites");
   let previous: Config;
+  const fields = ["minute", "daily", "budget", "inputRate", "outputRate", "ceiling"] as const;
+  const scale = (name: string) => ["budget", "inputRate", "outputRate"].includes(name) ? 1e6 : 1;
+  const lookup = control("import");
+  function resetQuote() {
+    for (const name of ["inputRate", "outputRate", "ceiling"]) control(name).value = "";
+    show();
+  }
+  base.oninput = model.oninput = resetQuote;
+  lookup.onclick = async () => {
+    const id = model.value.trim();
+    if (kind.value !== "openai" || base.value.trim() !== routerBase || !id) return;
+    lookup.disabled = true;
+    try {
+      if (!await chrome.permissions.request({ origins: [new URL(routerBase).origin + "/*"] })) throw Error();
+      const quote = await routerPrices(id);
+      if (base.value.trim() !== routerBase || model.value.trim() !== id || kind.value !== "openai") return;
+      for (const name of ["inputRate", "outputRate", "ceiling"] as const) {
+        if (!control(name).value) control(name).value = String(quote[name]);
+      }
+      status.textContent = "Проверьте цены и окно контекста перед сохранением.";
+    } catch { status.textContent = "Не удалось получить цены. Укажите их вручную."; }
+    finally { lookup.disabled = false; }
+  };
   function show() {
     const local = ["llama", "ollama"].includes(kind.value);
+    control("prices").hidden = local || kind.value === "builtin";
+    lookup.hidden = kind.value !== "openai" || base.value.trim() !== routerBase;
     base.parentElement!.hidden = !(local || kind.value === "openai");
     key.parentElement!.hidden = local || kind.value === "builtin";
     model.placeholder = kind.value === "builtin" ? "en, ru, de, fr, it, es" : "ID модели";
@@ -24,10 +49,10 @@ export function modelSettings(panel: HTMLElement) {
     model.value = kind.value === "builtin" ? "en" : "";
     base.value = ({ ollama: "http://127.0.0.1:11434", llama: "http://127.0.0.1:8080",
       openai: "https://api.openai.com/v1" } as Record<string, string>)[kind.value] ?? "";
-    show();
+    resetQuote();
   };
   function failed() {
-    status.textContent = "Проверьте адрес, доступ к сайту API, ключ, модель и список сайтов.";
+    status.textContent = "Проверьте адрес, доступ к сайту API, ключ, модель, сайты, лимиты и обе цены.";
     button.disabled = !previous;
   }
   function request(message: object) {
@@ -43,6 +68,13 @@ export function modelSettings(panel: HTMLElement) {
         return;
       }
       previous = msg.config;
+      for (const name of fields) {
+        const value = previous[name];
+        control(name).value = value === undefined ? "" : String(value / scale(name));
+      }
+      const t = msg.totals;
+      control("totals").textContent = `Сегодня — ${t.day} · Неделя — ${t.week} · Месяц — ${t.month}. ` +
+        `За месяц ≈ ${t.spent / 1e6} USD · В резерве ${t.held / 1e6} USD · Без оценки или вне границ — ${t.unknown}.`;
       for (const name of ["mode", "kind", "model", "base", "sites"] as const) control(name).value = previous[name];
       control("trigger").value = previous.trigger ?? "manual";
       control("context").value = previous.context ?? "draft";
@@ -58,12 +90,21 @@ export function modelSettings(panel: HTMLElement) {
   button.onclick = async () => {
     status.textContent = "";
     if (mode.value === "deny" && !confirm("Разрешить запросы на всех сайтах, кроме перечисленных?")) return;
-    const config = { kind: kind.value, mode: mode.value, model: model.value.trim(), key: key.value.trim(),
+    const config: Config = { kind: kind.value, mode: mode.value, model: model.value.trim(), key: key.value.trim(),
       trigger: control("trigger").value, context: control("context").value,
       rules: control("rules").value, domains: control("domains").value,
       sites: sites.value, base: base.value.trim() };
     button.disabled = true;
     try {
+      for (const name of fields) {
+        const input = control(name);
+        if (!input.reportValidity()) throw Error();
+        if (input.value) {
+          const value = Math.round(input.valueAsNumber * scale(name));
+          if (value / scale(name) !== input.valueAsNumber) throw Error();
+          config[name] = value;
+        }
+      }
       if (config.mode !== "off" && config.kind !== "builtin") {
         const url = endpoint(config);
         if (!await chrome.permissions.request({ origins: [url.protocol + "//" + url.hostname + "/*"] })) throw Error();
@@ -113,6 +154,14 @@ export function modelPopup(panel: HTMLElement) {
     channel.onDisconnect.addListener(failed);
     channel.onMessage.addListener(async msg => {
       if (channel !== port) return;
+      if (msg.limit) {
+        const reasons: Record<string, string> = {
+          minute: "Достигнут лимит за 60 секунд.", daily: "Достигнут дневной лимит.",
+          budget: "Бюджета на месяц недостаточно для резерва.",
+          unknown: "Расход неизвестен. Проверьте цены, окно модели и расходы за месяц."
+        };
+        return reset(reasons[msg.limit]);
+      }
       if (msg.error) return failed();
       if (msg.delivered) {
         reset();

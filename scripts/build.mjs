@@ -27,10 +27,10 @@ for (const lang of ["en", "ru", "de", "es", "it", "fr"]) {
   }
 }
 const files = readdirSync("dist", { recursive: true }).map(f => f.replaceAll("\\", "/"));
-assert.deepEqual(files.sort(), [...assets, "generated", "models.js", "model-panel.js", "providers.js", "dictionary.js", "crypto.js", "vault.js", "vault-panel.js", "sessions.js", "session-panel.js", "typing.js", "spelling.js", "worker.js", "diagnostic.js", "settings.js", "tabs.js", "client.js", "ui.js"].sort());
+assert.deepEqual(files.sort(), [...assets, "generated", "budget.js", "models.js", "model-panel.js", "providers.js", "dictionary.js", "crypto.js", "vault.js", "vault-panel.js", "sessions.js", "session-panel.js", "typing.js", "spelling.js", "worker.js", "diagnostic.js", "settings.js", "tabs.js", "client.js", "ui.js"].sort());
 const manifest = JSON.parse(readFileSync("dist/manifest.json", "utf8"));
 assert.deepEqual(manifest, {
-  manifest_version: 3, name: "Unfuck My Browser", version: "0.8.0",
+  manifest_version: 3, name: "Unfuck My Browser", version: "0.9.0",
   "permissions": ["tabs", "storage", "alarms", "idle"],
   "optional_host_permissions": ["https://*/*", "http://127.0.0.1/*"],
   "optional_permissions": ["nativeMessaging"],
@@ -48,7 +48,7 @@ assert.deepEqual(manifest, {
 for (const file of files.filter(f => /\.(html|js|css)$/.test(f))) {
   const source = readFileSync(join("dist", file), "utf8");
   const checked = ["providers.js", "model-panel.js", "models.js"].includes(file)
-    ? source.replace(/https:\/\/(?:api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com)\/|http:\/\/127\.0\.0\.1:|https:\/\/(?=")/g, "")
+    ? source.replace(/https:\/\/(?:openrouter\.ai|api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com)\/|http:\/\/127\.0\.0\.1:|https:\/\/(?=")/g, "")
     : source;
   assert.doesNotMatch(checked, /(?:https?|wss?):\/\//i);
   if (file.endsWith(".html")) {

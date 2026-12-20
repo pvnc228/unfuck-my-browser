@@ -414,7 +414,7 @@ function invalidateModels() {
   access = new AbortController();
 }
 
-export async function modelAccess(ticket: number, update?: unknown) {
+export async function modelAccess(ticket: number, update?: unknown, accounting = false) {
   const record = await read(ticket);
   if (!record) throw Error("No vault");
   const root = await current(record, ticket);
@@ -423,7 +423,7 @@ export async function modelAccess(ticket: number, update?: unknown) {
   if (update !== undefined) {
     record.vault.model = await crypt.seal(raw, "model/v1", update);
     await save(record, ticket);
-    invalidateModels();
+    if (!accounting) invalidateModels();
   }
   const value = record.vault.model && await crypt.open(raw, "model/v1", record.vault.model);
   check(ticket);

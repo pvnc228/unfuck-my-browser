@@ -88,6 +88,21 @@
       <label>Правила сайтов · по одной строке на точный адрес без пути
         <textarea id="ai-domains" maxlength="8192" placeholder="example.org Используй деловой стиль"></textarea>
       </label>
+      <fieldset>
+        <legend>Запросы и расходы · UTC</legend>
+        <p id="ai-totals" role="status"></p>
+        <p>Считаются попытки отправки во все модели. Неделя с понедельника. Пустое поле отключает лимит.</p>
+        <label>За последние 60 секунд<input id="ai-minute" type="number" min="1" max="10000"></label>
+        <label>За день<input id="ai-daily" type="number" min="1" max="10000000"></label>
+        <label>Бюджет облачных запросов за месяц, USD<input id="ai-budget" type="number" step="0.000001" min="0.000001" max="1000000"></label>
+        <div id="ai-prices">
+          <label>Ввод, USD за миллион токенов<input id="ai-inputRate" type="number" min="0" step="0.000001"></label>
+          <label>Вывод, USD за миллион токенов<input id="ai-outputRate" type="number" min="0" step="0.000001"></label>
+          <label>Максимум входных токенов модели (полное окно контекста)<input id="ai-ceiling" type="number" min="1"></label>
+          <button type="button" id="ai-import" hidden>Заполнить пустые поля из API OpenRouter</button>
+          <p>Проверьте тариф перед сохранением. Оценка не учитывает доплаты провайдера. При бюджете нужны обе цены и размер окна. Резервируем полное окно и 1024 токена ответа. Без отчёта резерв остаётся до конца месяца. Неизвестные расходы блокируют новые облачные запросы при включённом бюджете.</p>
+        </div>
+      </fieldset>
       <button id="ai-save" disabled>Сохранить модель</button>
       <p id="ai-status" role="status"></p>
     </template>
