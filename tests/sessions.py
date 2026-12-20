@@ -12,7 +12,7 @@ BASE = "https://umb.invalid/"
 FIRST = ["+" + BASE + "a\n-" + BASE + "b", "-" + BASE + "a\n-" + BASE + "c"]
 
 
-async def launch(pw, root, restore=False, unlock=True, loopback=False, russian=True):
+async def launch(pw, root, restore=False, unlock=True, loopback=False, russian=True, profile="profile"):
     args = [
         "--disable-background-networking",
         "--enable-unsafe-extension-debugging",
@@ -24,7 +24,7 @@ async def launch(pw, root, restore=False, unlock=True, loopback=False, russian=T
         args += ["--restore-last-session", "--hide-crash-restore-bubble"]
         ignore.append("about:blank")
     ctx = await pw.chromium.launch_persistent_context(
-        root / "profile",
+        root / profile,
         channel="chrome",
         headless=True,
         ignore_default_args=ignore,
