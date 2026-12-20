@@ -1,6 +1,6 @@
 # Install UMB 0.12.0 on Windows x64
 
-These are local, unsigned release candidates. Use a separate Chrome profile for evaluation. Compare each ZIP with the corresponding entry in SHA256SUMS.txt using Get-FileHash -Algorithm SHA256. A checksum detects changes only if you trust the list.
+Open Beta packages are unsigned. Download them from [GitHub Releases](https://github.com/pvnc228/unfuck-my-browser/releases). Use a separate Chrome profile for evaluation. Compare each ZIP with the corresponding entry in SHA256SUMS.txt using Get-FileHash -Algorithm SHA256. A checksum detects changes only if you trust the list.
 
 ## Extension
 

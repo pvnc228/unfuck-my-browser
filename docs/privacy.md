@@ -1,6 +1,6 @@
 # UMB privacy notice
 
-20 December 2026 · Windows Chrome candidate 0.12.0 · pvnc228
+20 December 2026 · Windows Chrome 0.12.0 Open Beta · pvnc228
 
 UMB runs in your browser. There is no UMB account, analytics service or project server. No data is sold or used for advertising.
 
