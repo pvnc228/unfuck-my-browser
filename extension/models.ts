@@ -1,24 +1,35 @@
-import init, { admits, mask } from "./generated/umb_wasm.js";
+import init, { admits, mask, completion } from "./generated/umb_wasm.js";
 import { endpoint, generate, type Provider } from "./providers.js";
 import { address } from "./settings.js";
 import { check, modelAccess, serialize } from "./vault.js";
 
-export type Config = Provider & { mode: string; sites: string };
+export type Config = Provider & { mode: string; sites: string; trigger?: string;
+  context?: string; rules?: string; domains?: string };
 const offline: Config = { mode: "off", sites: "", kind: "openai", base: "https://api.openai.com/v1", key: "", model: "" };
 
 function validate(c: Config) {
   if (![c.mode, c.sites, c.kind, c.base, c.key, c.model].every(v => typeof v === "string") ||
       !["off", "allow", "deny"].includes(c.mode) || c.sites.length > 8192) throw Error();
-  const sites = c.sites.split(/\s+/).filter(Boolean).map(host => {
+  if (!["manual", "fixed", "adaptive"].includes(c.trigger ?? "manual") ||
+      !["draft", "chat", "page"].includes(c.context ?? "draft") ||
+      typeof (c.rules ?? "") !== "string" || (c.rules?.length ?? 0) > 1024 ||
+      typeof (c.domains ?? "") !== "string" || (c.domains?.length ?? 0) > 8192) throw Error();
+  function normalize(host: string) {
     if (/[/\\@?#:%]/.test(host)) throw Error();
     const url = new URL("https://" + host);
     if (!url.hostname || url.hostname.endsWith(".") || url.hostname.includes("*")) throw Error();
     return url.hostname;
-  });
+  }
+  const sites = c.sites.split(/\s+/).filter(Boolean).map(normalize);
+  const domains = (c.domains ?? "").split(/\r?\n/).filter(line => line.trim()).map(line => {
+    const match = /^(\S+)\s+(.+)$/.exec(line.trim());
+    if (!match) throw Error();
+    return normalize(match[1]) + " " + match[2];
+  }).join("\n");
   if (c.kind === "builtin") {
     if (c.key || c.base || !["en", "ru", "de", "fr", "it", "es"].includes(c.model)) throw Error();
   } else if (c.mode !== "off" || c.key) endpoint(c);
-  return { ...c, sites: [...new Set(sites)].join("\n") };
+  return { ...c, domains, sites: [...new Set(sites)].join("\n") };
 }
 
 async function source() {
@@ -82,15 +93,93 @@ function prepare(port: chrome.runtime.Port) {
   }, finish);
 }
 
-type Approval = { id: number; url: string; field: string; digest: string; signal: AbortSignal };
+function promptFor(config: Config, host: string, draft: { text: string; context: string }) {
+  if (typeof draft.text !== "string" || draft.text.length > 4096 || !draft.text.isWellFormed() ||
+      typeof draft.context !== "string" || draft.context.length > 2048 || !draft.context.isWellFormed() ||
+      (draft.context && (!config.context || config.context === "draft"))) throw Error();
+  const prompt = completion(host, config.rules ?? "", config.domains ?? "", draft.context, draft.text);
+  if (!prompt || (config.key && prompt.includes(config.key))) throw Error();
+  return prompt;
+}
+
+type Watch = { port: chrome.runtime.Port; life: AbortSignal; stop: () => void };
+const watching = new Map<string, Watch>();
+
+function inline(port: chrome.runtime.Port) {
+  const sender = port.sender;
+  if (sender?.id !== chrome.runtime.id || !sender.tab || sender.tab.incognito ||
+      sender.frameId !== 0 || !sender.documentId || !/^https?:/.test(sender.url ?? "")) return port.disconnect();
+  const life = new AbortController();
+  let field = "";
+  let policy: AbortSignal | undefined;
+  let started = false;
+  function stop() {
+    if (life.signal.aborted) return;
+    life.abort();
+    if (watching.get(field)?.port === port) watching.delete(field);
+    port.disconnect();
+  }
+  port.onDisconnect.addListener(stop);
+  const timeout = setTimeout(stop, 90000);
+  life.signal.addEventListener("abort", () => clearTimeout(timeout));
+  port.onMessage.addListener(msg => {
+    if (!field && !started && msg.action === "watch" && typeof msg.field === "string" && msg.field && !watching.has(msg.field)) {
+      field = msg.field;
+      watching.set(field, { port, life: life.signal, stop });
+      return;
+    }
+    const first = !started;
+    if (field || msg.action !== (first ? "auto" : "generate") || (!first && !policy)) return stop();
+    started = true;
+    serialize(async ticket => {
+      if (life.signal.aborted || !(await chrome.storage.session.get("vaultRoot")).vaultRoot) return stop();
+      check(ticket);
+      const { value, signal } = await modelAccess(ticket);
+      if (value?.kind !== "builtin" || !["fixed", "adaptive"].includes(value.trigger) ||
+          value.mode === "off" || (!first && policy !== signal)) return stop();
+      await init();
+      const { id, url, host } = await source();
+      check(ticket);
+      if (life.signal.aborted || id !== sender.tab?.id || url !== sender.url ||
+          !admits(value.mode, host, value.sites)) return stop();
+      if (first) {
+        policy = signal;
+        signal.addEventListener("abort", stop, { once: true, signal: life.signal });
+        const delay = value.trigger === "fixed" ? 800 : Math.min(1600, Math.max(450, (msg.interval || 250) * 3));
+        const context = value.context ?? "draft";
+        // Cold creation can resolve several seconds before Chrome accepts a prompt.
+        // Leave the vault queue free while waiting. Generate rechecks admission.
+        void Promise.resolve(preparing).then(() => {
+          if (!life.signal.aborted && !signal.aborted) port.postMessage({ delay, context });
+        }).catch(stop);
+      } else {
+        policy = undefined;
+        port.postMessage({ prompt: promptFor(value, host, msg), model: value.model });
+      }
+    }, stop);
+  });
+}
+
+type Approval = { completion: boolean; id: number; url: string; field: string; digest: string; signal: AbortSignal };
 
 chrome.runtime.onConnect.addListener(port => {
   const sender = port.sender;
+  if (port.name === "completion") return inline(port);
   if (port.name === "prepare-model") return prepare(port);
   const popup = sender?.url === chrome.runtime.getURL("popup.html");
   if (port.name !== "models" || sender?.id !== chrome.runtime.id || sender.tab?.incognito ||
       (!popup && (sender.url !== chrome.runtime.getURL("options.html") || sender.frameId !== 0))) return;
   let approval: Approval | undefined;
+  let local: Approval | undefined;
+  function deliver(request: Approval, result: string) {
+    const target = watching.get(request.field);
+    if (!target || target.port.sender?.tab?.id !== request.id || request.signal.aborted ||
+        lifetime.signal.aborted || typeof result !== "string" || !result.trim() || result.length > 512) return failed();
+    try {
+      target.port.postMessage({ result });
+      reply({ delivered: true });
+    } catch { failed(); }
+  }
   const lifetime = new AbortController();
   port.onDisconnect.addListener(() => lifetime.abort());
   function reply(value: unknown) {
@@ -118,6 +207,12 @@ chrome.runtime.onConnect.addListener(port => {
       return reply({ config: { ...config, key: "" }, hasKey: !!config.key });
     }
 
+    const pending = local;
+    local = undefined;
+    if (msg.action === "result") {
+      if (!pending || signal !== pending.signal) throw Error();
+      return deliver(pending, msg.result);
+    }
     const prior = approval;
     approval = undefined;
     const sending = msg.action === "send";
@@ -130,21 +225,23 @@ chrome.runtime.onConnect.addListener(port => {
         (sending && (prior!.id !== id || prior!.url !== url))) throw Error();
     check(ticket);
     lifetime.signal.throwIfAborted();
-    const draft = await chrome.tabs.sendMessage(id, { type: "draft", url, field: sending ? prior!.field : "" }, { frameId: 0 });
+    const completing = sending ? prior!.completion : msg.completion === true;
+    const draft = await chrome.tabs.sendMessage(id, { type: "draft", url, completion: completing,
+      context: config.context ?? "draft", field: sending ? prior!.field : "" }, { frameId: 0 });
     if (!draft?.field || typeof draft.text !== "string" || !draft.text.trim() ||
         draft.text.length > 4096 || !draft.text.isWellFormed()) throw Error();
-    const text = mask(draft.text);
+    const text = completing ? promptFor(config, host, draft) : mask(draft.text);
     if (!text || (config.key && text.includes(config.key))) throw Error();
-    const digest = String(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(draft.text))));
+    const digest = String(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(completing ? JSON.stringify([draft.text, draft.context]) : draft.text))));
     const current = await source();
     if (id !== current.id || url !== current.url) throw Error();
     check(ticket);
     lifetime.signal.throwIfAborted();
     if (!sending) {
-      approval = { id, url, field: draft.field, digest, signal };
+      approval = { completion: completing, id, url, field: draft.field, digest, signal };
       signal.addEventListener("abort", failed, { once: true, signal: lifetime.signal });
       const preview = { text, host, target: destination?.href ?? "Chrome", model: config.model,
-        builtin: !destination, masked: text !== draft.text };
+        builtin: !destination, masked: text.includes("[REDACTED]") };
       if (!destination && preparing) {
         reply({ ...preview, preparing: true });
         // Do not block lock, settings or session capture while the model loads.
@@ -157,11 +254,20 @@ chrome.runtime.onConnect.addListener(port => {
       return reply(preview);
     }
     if (prior!.digest !== digest || prior!.field !== draft.field) throw Error();
-    if (!destination) return reply({ prompt: text });
+    if (completing) {
+      const target = watching.get(draft.field);
+      if (!target || target.port.sender?.tab?.id !== id) throw Error();
+      signal.addEventListener("abort", target.stop, { once: true, signal: target.life });
+    }
+    if (!destination) {
+      if (completing) local = prior;
+      return reply({ prompt: text });
+    }
     const abort = AbortSignal.any([signal, lifetime.signal, AbortSignal.timeout(25000)]);
     // Do not hold the vault queue during network I/O.
     void generate(config, text, abort).then(result => {
-      if (!abort.aborted) reply({ result });
+      if (!abort.aborted && completing) deliver(prior!, result);
+      else if (!abort.aborted) reply({ result });
       else failed();
     }, failed);
   }, failed));

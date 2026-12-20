@@ -2,22 +2,59 @@
   if (chrome.extension.inIncognitoContext) return;
 
   type Field = HTMLInputElement | HTMLTextAreaElement;
-  type Edit = { host: HTMLElement; node: Field | Text; start: number; end: number; snapshot: string; proof?: string };
+  type Edit = { host: HTMLElement; node: Field | Text; start: number; end: number; snapshot: string; proof?: string; boundary?: boolean };
+  type ContextKind = "draft" | "chat" | "page";
+  type ContextCapture = { kind: ContextKind; text: string; scope?: Element; log?: Element; nodes: Element[]; heading?: Element };
+  type Bound = { field: string; host: HTMLElement; draft: string; url: string; revision: number; kind: ContextKind; context: ContextCapture };
+  type Manual = Bound & { port?: chrome.runtime.Port; suspended: boolean; result?: string };
+  type Auto = { field: string; host: HTMLElement; revision: number; url: string; inputAt: number; interval: number;
+    port?: chrome.runtime.Port; timer?: number; bound?: Bound; controller?: AbortController;
+    session?: { prompt(text: string): Promise<string>; destroy(): void } };
+  type Inline = { bound: Bound; result: string; tip: HTMLElement };
   let mode = "off";
   let revision = 0;
   let composing = false;
   let pending: { edit: Edit; replacement: string; tip: HTMLElement } | undefined;
+  let manual: Manual | undefined;
+  let automatic: Auto | undefined;
+  let inline: Inline | undefined;
+  let previousInput: { host: HTMLElement; at: number } | undefined;
+  let internalInsert = false;
   let undo: Edit | undefined;
   let undoGesture = false;
 
-  function cancel() {
+  function stopManual() {
+    const active = manual;
+    manual = undefined;
+    active?.port?.disconnect();
+    if (active && inline?.bound.field === active.field) removeInline();
+  }
+  function stopAuto(expected = automatic) {
+    const active = automatic;
+    if (!active || active !== expected) return;
+    automatic = undefined;
+    if (active.timer !== undefined) clearTimeout(active.timer);
+    active.controller?.abort();
+    try { active.session?.destroy(); } catch { /* The session may already have ended. */ }
+    active.port?.disconnect();
+    if (inline?.bound.field === active.field) removeInline();
+  }
+  function removeInline() {
+    inline?.tip.remove();
+    inline = undefined;
+  }
+  function cancel(resetTiming = false) {
     revision++;
     pending?.tip.remove();
     pending = undefined;
+    removeInline();
+    stopAuto();
+    stopManual();
+    if (resetTiming) previousInput = undefined;
   }
 
   function configure(value: unknown) {
-    cancel();
+    cancel(true);
     undo = undefined;
     mode = value === "tab" || value === "auto" ? value : "off";
   }
@@ -65,13 +102,137 @@
     return true;
   }
 
-  // Prepare only Chrome's local model. The isolated script never prompts it.
+  function token() {
+    return [...crypto.getRandomValues(new Uint32Array(4))].map(value => value.toString(16).padStart(8, "0")).join("");
+  }
+  function readDraft(host: HTMLElement) {
+    if (host instanceof HTMLInputElement || host instanceof HTMLTextAreaElement) {
+      if (host.value.length > 4096) return;
+      return { node: host as Field, value: host.value };
+    }
+    if (host.isContentEditable && host.childNodes.length === 1 && host.firstChild instanceof Text &&
+        host.firstChild.data.length <= 4096) return { node: host.firstChild, value: host.firstChild.data };
+  }
+  function caretAtEnd(host: HTMLElement, value: string) {
+    if (host instanceof HTMLInputElement || host instanceof HTMLTextAreaElement) {
+      return host.selectionStart === value.length && host.selectionEnd === value.length;
+    }
+    const selection = getSelection();
+    return !!selection && selection.isCollapsed && selection.anchorNode === host.firstChild &&
+      selection.focusNode === host.firstChild && selection.anchorOffset === value.length && selection.focusOffset === value.length;
+  }
+  function visible(element: Element) {
+    if (!element.isConnected || element.closest("[hidden],[aria-hidden=true],[inert]") ||
+        !element.getClientRects().length) return false;
+    for (let parent: Element | null = element; parent; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse" || style.opacity === "0") return false;
+    }
+    return true;
+  }
+  function plainText(node: Node): string | undefined {
+    if (node instanceof Text) return node.data;
+    if (!(node instanceof HTMLElement) || !visible(node) || node.isContentEditable ||
+        node.matches("input,textarea,select,button,iframe,object,embed,[role=textbox],[role=combobox],[aria-live=off]")) return;
+    if (blockedField.test(metadata(node)) || blockedPage.test(metadata(node))) return;
+    if (node.tagName === "BR") return "\n";
+    if (node.tagName.includes("-") || ["SCRIPT", "STYLE", "SVG", "CANVAS", "VIDEO", "AUDIO"].includes(node.tagName)) return;
+    let value = "";
+    for (const child of node.childNodes) {
+      const part = plainText(child);
+      if (part === undefined) return;
+      value += part;
+    }
+    return value;
+  }
+  function safeAncestors(element: Element, stop: Element) {
+    for (let parent: Element | null = element; parent; parent = parent.parentElement) {
+      if ((parent instanceof HTMLElement && parent.isContentEditable) ||
+          parent.matches("[contenteditable],[role=textbox],[role=combobox],input,textarea,select") ||
+          blockedField.test(metadata(parent)) || blockedPage.test(metadata(parent))) return false;
+      if (parent === stop) return true;
+    }
+    return false;
+  }
+  function captureContext(host: HTMLElement, kind: ContextKind): ContextCapture {
+    const scope = host.closest("section,form") ?? undefined;
+    const empty = (): ContextCapture => ({ kind, text: "", scope, nodes: [] });
+    if (kind === "draft" || !scope) return empty();
+    const logs = [...scope.querySelectorAll('[role="log"]')];
+    const log = logs[0];
+    if (logs.length > 1 || (log && (!visible(log) || !safeAncestors(log, scope) ||
+        log.closest("section,form") !== scope))) return empty();
+    const rows = (log ? [...log.children].slice(-3) : []).flatMap(element => {
+      const text = plainText(element)?.replace(/\s+/g, " ").trim();
+      return text ? [{ element, text }] : [];
+    });
+    if (!rows.length && kind === "chat") return empty();
+    let heading: Element | undefined;
+    let parts = rows.map(row => row.text);
+    if (kind === "page") {
+      const headings = [...scope.querySelectorAll('h1,h2,h3,h4,h5,h6,[role="heading"]')]
+        .filter(element => !log?.contains(element) && element.closest("section,form") === scope && visible(element) && safeAncestors(element, scope));
+      if (headings.length !== 1) return empty();
+      heading = headings[0];
+      const text = plainText(heading)?.replace(/\s+/g, " ").trim();
+      if (!text || blockedPage.test(text)) return empty();
+      parts = [text, ...parts];
+    }
+    return { kind, text: parts.join("\n").slice(0, 2048), scope, log,
+      nodes: rows.map(row => row.element), heading };
+  }
+  function sameContext(a: ContextCapture, b: ContextCapture) {
+    return a.kind === b.kind && a.text === b.text && a.scope === b.scope && a.log === b.log && a.heading === b.heading &&
+      a.nodes.length === b.nodes.length && a.nodes.every((node, index) => node === b.nodes[index]);
+  }
+  function contextKind(value: unknown): ContextKind | undefined {
+    return value === "draft" || value === "chat" || value === "page" ? value : undefined;
+  }
+  function boundCurrent(bound: Bound, requireFocus: boolean) {
+    if (revision !== bound.revision || location.href !== bound.url || document.activeElement !== bound.host ||
+        (requireFocus && !document.hasFocus()) || !allowed(bound.host, true)) return false;
+    const draft = readDraft(bound.host);
+    if (!draft || draft.value !== bound.draft || !caretAtEnd(bound.host, draft.value)) return false;
+    return sameContext(bound.context, captureContext(bound.host, bound.kind));
+  }
+  function showInline(bound: Bound, result: string) {
+    if (!boundCurrent(bound, true) || !result.trim() || result.length > 512) return false;
+    pending?.tip.remove();
+    pending = undefined;
+    removeInline();
+    const tip = makeTip(bound.host, result);
+    tip.setAttribute("data-umb-completion-tip", "");
+    inline = { bound, result, tip };
+    return true;
+  }
+  function watchManual(active: Manual) {
+    try {
+      const port = active.port = chrome.runtime.connect({ name: "completion" });
+      port.onMessage.addListener(message => {
+        if (manual !== active) return;
+        if (message?.cancel || message?.error || typeof message?.result !== "string") return stopManual();
+        if (!boundCurrent(active, false) || !message.result.trim() || message.result.length > 512) return stopManual();
+        const result = active.result = message.result;
+        if (!active.suspended && document.hasFocus()) {
+          if (!showInline(active, result)) stopManual();
+        }
+      });
+      port.onDisconnect.addListener(() => {
+        if (manual !== active) return;
+        stopManual();
+      });
+      port.postMessage({ action: "watch", field: active.field });
+    } catch { stopManual(); }
+  }
+
+  // Focus preparation never passes input. Only an admitted automatic request can prompt here.
   type LocalModel = {
     availability(options: object): Promise<string>;
     create(options: object): Promise<{ destroy(): void }>;
   };
   let preparing = false;
   window.addEventListener("focusin", event => {
+    if (manual && event.target !== manual.host) stopManual();
     const api = (globalThis as { LanguageModel?: LocalModel }).LanguageModel;
     const host = event.target;
     if (!api || preparing || !event.isTrusted || !document.hasFocus() ||
@@ -115,7 +276,30 @@
     if (sender.id !== chrome.runtime.id || message?.type !== "draft") return;
     const host = document.activeElement;
     if (location.href !== message.url || !(host instanceof HTMLElement) || !allowed(host, true) ||
-        (message.field && (host !== lastField?.deref() || fieldId !== message.field))) return reply(null);
+        (message.completion !== true && message.field &&
+          (host !== lastField?.deref() || fieldId !== message.field))) return reply(null);
+    if (message.completion === true) {
+      const kind = contextKind(message.context);
+      if (!kind || typeof message.field !== "string") return reply(null);
+      const draft = readDraft(host);
+      if (!draft || !caretAtEnd(host, draft.value)) return reply(null);
+      const context = captureContext(host, kind);
+      if (!message.field) {
+        stopAuto();
+        removeInline();
+        stopManual();
+        const active: Manual = { field: token(), host, draft: draft.value, url: location.href, revision,
+          kind, context, suspended: !document.hasFocus() };
+        manual = active;
+        watchManual(active);
+        if (manual !== active) return reply(null);
+        return reply({ field: active.field, text: active.draft, context: context.text });
+      }
+      const active = manual;
+      if (!active || active.field !== message.field || active.host !== host || active.kind !== kind ||
+          !boundCurrent(active, false)) return reply(null);
+      return reply({ field: active.field, text: active.draft, context: active.context.text });
+    }
     if (!message.field) {
       lastField = new WeakRef(host);
       fieldId = String(crypto.getRandomValues(new Uint32Array(4)));
@@ -162,7 +346,7 @@
     if (!allowed(host)) return false;
     const pos = position(host);
     if (!pos || pos.node !== node || pos.end !== end || pos.start !== (selected ? start : end)) return false;
-    return text(node) === snapshot && boundary(host, node, snapshot, start);
+    return text(node) === snapshot && (edit.boundary === false || boundary(host, node, snapshot, start));
   }
 
   function apply(edit: Edit, replacement: string) {
@@ -173,7 +357,10 @@
     if (!(node instanceof Text) && node.maxLength >= 0 &&
         snapshot.length - (end - start) + replacement.length + 1 > node.maxLength) return false;
     select(node, start, end);
-    if (!document.execCommand("insertText", false, replacement + snapshot[end - 1])) {
+    internalInsert = true;
+    const inserted = document.execCommand("insertText", false, replacement + snapshot[end - 1]);
+    internalInsert = false;
+    if (!inserted) {
       if (current(edit, true)) select(node, end, end);
       return false;
     }
@@ -181,29 +368,137 @@
     return true;
   }
 
-  function suggest(edit: Edit, replacement: string) {
+  function makeTip(host: HTMLElement, value: string) {
     const tip = document.createElement("div");
     const content = document.createElement("span");
-    content.textContent = replacement + "  ·  Tab";
+    content.textContent = value + "  ·  Tab";
     content.setAttribute("role", "status");
-    content.style.cssText = "display:block;background:#202124;color:white;padding:5px 10px;border-radius:6px;font:14px/20px Segoe UI,sans-serif";
+    content.style.cssText = "display:block;white-space:pre-wrap;overflow-wrap:anywhere;background:#202124;color:white;padding:5px 10px;border-radius:6px;font:14px/20px Segoe UI,sans-serif";
     tip.attachShadow({ mode: "closed" }).append(content);
-    const rect = edit.host.getBoundingClientRect();
-    tip.style.cssText = "all:initial;position:fixed;pointer-events:none;z-index:2147483647;left:" +
-      Math.max(0, Math.min(rect.left, innerWidth - 250)) + "px;top:" +
-      (rect.bottom + 36 < innerHeight ? rect.bottom + 3 : Math.max(0, rect.top - 33)) + "px";
+    tip.style.cssText = "all:initial;position:fixed;pointer-events:none;z-index:2147483647;width:max-content;max-width:min(32rem,95vw);left:0;top:0";
     document.documentElement.append(tip);
+    const rect = host.getBoundingClientRect();
+    const box = tip.getBoundingClientRect();
+    const scale = box.width / (tip.offsetWidth || 1) || 1;
+    const top = rect.bottom + box.height + 3 <= innerHeight ? rect.bottom + 3 : rect.top - box.height - 3;
+    tip.style.left = Math.max(0, Math.min(rect.left, innerWidth - box.width - 3)) / scale + "px";
+    tip.style.top = Math.max(0, top) / scale + "px";
+    return tip;
+  }
+
+  function suggest(edit: Edit, replacement: string) {
+    const tip = makeTip(edit.host, replacement);
     pending = { edit, replacement, tip };
   }
 
+  function autoCurrent(active: Auto) {
+    return automatic === active && revision === active.revision && location.href === active.url &&
+      document.hasFocus() && document.activeElement === active.host && allowed(active.host, true);
+  }
+  function scheduleAuto(host: HTMLElement, inputAt: number, interval: number) {
+    const active: Auto = { field: token(), host, revision, url: location.href, inputAt, interval };
+    automatic = active;
+    active.timer = window.setTimeout(() => {
+      if (!autoCurrent(active)) return stopAuto(active);
+      try {
+        const port = active.port = chrome.runtime.connect({ name: "completion" });
+        let stage: "admission" | "model" = "admission";
+        port.onDisconnect.addListener(() => { stopAuto(active); });
+        port.onMessage.addListener(async message => {
+          if (!autoCurrent(active)) return stopAuto(active);
+          if (stage === "admission") {
+            if (typeof message?.delay !== "number" || !Number.isFinite(message.delay) ||
+                message.delay < 0 || message.delay > 60000) return stopAuto(active);
+            const kind = contextKind(message.context);
+            if (!kind) return stopAuto(active);
+            stage = "model";
+            const wait = Math.max(0, message.delay - (performance.now() - active.inputAt));
+            active.timer = window.setTimeout(() => {
+              if (!autoCurrent(active)) return stopAuto(active);
+              const draft = readDraft(active.host);
+              if (!draft || !caretAtEnd(active.host, draft.value)) return stopAuto(active);
+              const context = captureContext(active.host, kind);
+              const bound: Bound = { field: active.field, host: active.host, draft: draft.value, url: active.url,
+                revision: active.revision, kind, context };
+              if (!boundCurrent(bound, true)) return stopAuto(active);
+              active.bound = bound;
+              try { port.postMessage({ action: "generate", field: active.field, text: draft.value, context: context.text }); }
+              catch { stopAuto(active); }
+            }, wait);
+            return;
+          }
+          if (typeof message?.prompt !== "string" || typeof message.model !== "string" || !active.bound ||
+              !boundCurrent(active.bound, true)) return stopAuto(active);
+          const api = (globalThis as { LanguageModel?: {
+            availability(options: object): Promise<string>;
+            create(options: object): Promise<{ prompt(text: string): Promise<string>; destroy(): void }>;
+          } }).LanguageModel;
+          if (!api) return stopAuto(active);
+          const languages = [{ type: "text", languages: [message.model] }];
+          const options = { expectedInputs: languages, expectedOutputs: languages };
+          const controller = active.controller = new AbortController();
+          try {
+            if (await api.availability(options) !== "available" || !autoCurrent(active) ||
+                !boundCurrent(active.bound, true)) return stopAuto(active);
+            const session = await api.create({ ...options, signal: controller.signal });
+            if (automatic !== active) return session.destroy();
+            active.session = session;
+            if (!autoCurrent(active) || !boundCurrent(active.bound, true)) return stopAuto(active);
+            const result = await session.prompt(message.prompt);
+            if (!autoCurrent(active) || !boundCurrent(active.bound, true)) return stopAuto(active);
+            const bound = active.bound;
+            try { session.destroy(); } catch { /* The prompt may already have ended the session. */ }
+            active.session = undefined;
+            if (!showInline(bound, result)) stopAuto(active);
+          } catch { stopAuto(active); }
+        });
+        port.postMessage({ action: "auto", interval: active.interval });
+      } catch { stopAuto(active); }
+    }, 300);
+  }
+  function acceptInline() {
+    const active = inline;
+    if (!active || !visible(active.tip) || !boundCurrent(active.bound, true)) {
+      removeInline();
+      stopManual();
+      return false;
+    }
+    const { host, draft } = active.bound;
+    const currentDraft = readDraft(host);
+    if (!currentDraft || (!(currentDraft.node instanceof Text) && currentDraft.node.maxLength >= 0 &&
+        draft.length + active.result.length > currentDraft.node.maxLength)) {
+      removeInline();
+      stopManual();
+      return false;
+    }
+    removeInline();
+    stopManual();
+    stopAuto();
+    pending?.tip.remove();
+    pending = undefined;
+    select(currentDraft.node, draft.length, draft.length);
+    internalInsert = true;
+    try {
+      if (!document.execCommand("insertText", false, active.result)) return false;
+    } finally {
+      internalInsert = false;
+    }
+    undo = { host, node: currentDraft.node, start: draft.length, end: draft.length, snapshot: draft, boundary: false };
+    return true;
+  }
+
   window.addEventListener("input", async event => {
+    if (internalInsert) return;
+    const inputAt = event.timeStamp;
+    const priorInput = previousInput;
     cancel();
     const last = undo;
     undo = undefined;
     if (!(event instanceof InputEvent) || !event.isTrusted || event.isComposing ||
-        !(event.target instanceof HTMLElement)) return;
+        !(event.target instanceof HTMLElement)) { previousInput = undefined; return; }
     const host = event.target;
     if (event.inputType === "historyUndo" && last && current(last, true)) {
+      previousInput = undefined;
       select(last.node, last.end, last.end);
       if (undoGesture && last.proof && host === last.host) {
         const word = last.snapshot.slice(last.start, last.end - 1);
@@ -211,7 +506,11 @@
       }
       return;
     }
-    if (event.inputType !== "insertText" || event.data !== " " || !allowed(host)) return;
+    if (event.inputType !== "insertText" || !allowed(host, true)) { previousInput = undefined; return; }
+    const interval = priorInput?.host === host ? Math.max(0, inputAt - priorInput.at) : 0;
+    previousInput = { host, at: inputAt };
+    if (event.data?.trim() && document.hasFocus()) scheduleAuto(host, inputAt, interval);
+    if (event.data !== " " || !allowed(host)) return;
     const pos = position(host);
     if (!pos || pos.start !== pos.end) return;
     const { node, end } = pos;
@@ -236,25 +535,55 @@
   window.addEventListener("keydown", event => {
     if (!event.isTrusted) return;
     undoGesture = event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey && event.code === "KeyZ";
+    if (event.key.length !== 1 || event.ctrlKey || event.altKey || event.metaKey) previousInput = undefined;
     if (undo && !undoGesture && event.key !== "Control") undo.proof = undefined;
-    if (pending && event.key === "Tab" && !event.defaultPrevented && !event.isComposing &&
-        !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey &&
-        pending.tip.isConnected && apply(pending.edit, pending.replacement)) {
+    const plainTab = event.key === "Tab" && !event.defaultPrevented && !event.isComposing &&
+      !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey;
+    if (inline && plainTab && acceptInline()) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    } else if (pending && plainTab && pending.tip.isConnected && apply(pending.edit, pending.replacement)) {
       event.preventDefault();
       event.stopImmediatePropagation();
     } else cancel();
   }, true);
   window.addEventListener("keyup", () => { undoGesture = false; }, true);
-  window.addEventListener("compositionstart", () => { undo = undefined; composing = true; cancel(); }, true);
-  window.addEventListener("compositionend", () => { composing = false; cancel(); }, true);
-  for (const name of ["pointerdown", "blur", "paste", "drop", "scroll", "resize", "pagehide"]) {
-    window.addEventListener(name, () => {
+  window.addEventListener("compositionstart", () => { undo = undefined; composing = true; cancel(true); }, true);
+  window.addEventListener("compositionend", () => { composing = false; cancel(true); }, true);
+  window.addEventListener("blur", () => {
+    if (undo) undo.proof = undefined;
+    undo = undefined;
+    if (!document.hasFocus()) {
+      pending?.tip.remove();
+      pending = undefined;
+      stopAuto();
+      previousInput = undefined;
+      if (manual && inline) stopManual();
+      else if (manual) manual.suspended = true;
+      return;
+    }
+    cancel(true);
+  }, true);
+  window.addEventListener("focus", () => {
+    const active = manual;
+    if (!active) return;
+    active.suspended = false;
+    if (!boundCurrent(active, true)) return stopManual();
+    if (active.result !== undefined && !inline && !showInline(active, active.result)) stopManual();
+  }, true);
+  for (const name of ["pointerdown", "paste", "drop", "scroll", "resize", "pagehide"]) {
+    window.addEventListener(name, event => {
+      // Chrome scrolls a wrapped textarea to the caret just after input.
+      if (name === "scroll" && automatic && !automatic.bound && event.target === automatic.host) return;
       if (undo) undo.proof = undefined;
-      if (name === "blur" || name === "pagehide") undo = undefined;
-      cancel();
+      if (name === "pagehide") undo = undefined;
+      cancel(true);
     }, true);
   }
   document.addEventListener("selectionchange", () => {
     if (pending && !current(pending.edit)) cancel();
+    if (manual && document.hasFocus() && !boundCurrent(manual, true)) stopManual();
+    if (automatic?.bound && !boundCurrent(automatic.bound, true)) stopAuto();
   });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) cancel(true); });
 })();

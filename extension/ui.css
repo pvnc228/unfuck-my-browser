@@ -39,4 +39,4 @@ li button { margin-left: 10px; padding: 2px 10px; }
 #model-popup { overflow-wrap: anywhere; }
 #model-popup pre { white-space: pre-wrap; max-height: 12em; overflow: auto; unicode-bidi: plaintext; }
 #model-popup p { margin-top: 6px; }
-#vault #ai-sites, #vault #ai-base, #vault #ai-model { display: block; box-sizing: border-box; width: 100%; font: inherit; }
+#vault #ai-rules, #vault #ai-domains, #vault #ai-sites, #vault #ai-base, #vault #ai-model { display: block; box-sizing: border-box; width: 100%; font: inherit; }

@@ -44,6 +44,10 @@ export function modelSettings(panel: HTMLElement) {
       }
       previous = msg.config;
       for (const name of ["mode", "kind", "model", "base", "sites"] as const) control(name).value = previous[name];
+      control("trigger").value = previous.trigger ?? "manual";
+      control("context").value = previous.context ?? "draft";
+      control("rules").value = previous.rules ?? "";
+      control("domains").value = previous.domains ?? "";
       key.placeholder = msg.hasKey ? "Сохранён · пустое поле оставит прежний ключ для того же API" : "";
       control("forget").checked = false;
       show();
@@ -55,6 +59,8 @@ export function modelSettings(panel: HTMLElement) {
     status.textContent = "";
     if (mode.value === "deny" && !confirm("Разрешить запросы на всех сайтах, кроме перечисленных?")) return;
     const config = { kind: kind.value, mode: mode.value, model: model.value.trim(), key: key.value.trim(),
+      trigger: control("trigger").value, context: control("context").value,
+      rules: control("rules").value, domains: control("domains").value,
       sites: sites.value, base: base.value.trim() };
     button.disabled = true;
     try {
@@ -72,6 +78,7 @@ type Session = { prompt(text: string): Promise<string>; destroy(): void };
 type LanguageModel = { availability(options: object): Promise<string>; create(options: object): Promise<Session> };
 
 export function modelPopup(panel: HTMLElement) {
+  const complete = panel.querySelector<HTMLButtonElement>("#ai-complete")!;
   const preview = panel.querySelector<HTMLButtonElement>("#ai-preview")!;
   const send = panel.querySelector<HTMLButtonElement>("#ai-send")!;
   const cancel = panel.querySelector<HTMLButtonElement>("#ai-cancel")!;
@@ -86,15 +93,17 @@ export function modelPopup(panel: HTMLElement) {
     session = undefined;
     port?.disconnect();
     port = undefined;
-    preview.disabled = false;
+    complete.disabled = preview.disabled = false;
     send.hidden = cancel.hidden = true;
     body.textContent = text;
     status.textContent = message;
   }
   cancel.onclick = () => reset();
-  preview.onclick = () => {
+  preview.onclick = () => start(false);
+  complete.onclick = () => start(true);
+  function start(completion: boolean) {
     reset("Проверяем доступ…");
-    preview.disabled = true;
+    complete.disabled = preview.disabled = true;
     cancel.hidden = false;
     const channel = port = chrome.runtime.connect({ name: "models" });
     function failed() {
@@ -105,17 +114,23 @@ export function modelPopup(panel: HTMLElement) {
     channel.onMessage.addListener(async msg => {
       if (channel !== port) return;
       if (msg.error) return failed();
+      if (msg.delivered) {
+        reset();
+        return window.close();
+      }
       if (typeof msg.result === "string") return reset(msg.result ? "Ответ модели" : "Пустой ответ модели", msg.result);
       if (msg.prompt) {
         try {
           const result = await session!.prompt(msg.prompt);
-          if (port === channel) reset("Ответ Chrome", result);
+          if (port !== channel) return;
+          if (completion) channel.postMessage({ action: "result", result });
+          else reset("Ответ Chrome", result);
         } catch { failed(); }
         return;
       }
       body.textContent = msg.text;
       status.textContent = msg.host + " → " + msg.target + " · " + msg.model +
-        (msg.masked ? " · Возможный секрет скрыт до конца текста." : "") + " Проверьте текст перед отправкой.";
+        (msg.masked ? " · Возможный секрет скрыт до конца раздела." : "") + " Проверьте текст перед отправкой.";
       if (msg.preparing) {
         status.textContent += " Подготавливаем модель Chrome…";
         return;
@@ -137,7 +152,7 @@ export function modelPopup(panel: HTMLElement) {
       }
       send.hidden = false;
     });
-    channel.postMessage({ action: "preview" });
+    channel.postMessage({ action: "preview", completion });
   };
   send.onclick = () => {
     send.hidden = true;

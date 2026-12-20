@@ -43,7 +43,7 @@
     </footer>
     <template id="model-settings">
       <h2>Модель</h2>
-      <p>Только по запросу из меню расширения. Настройки модели и ключ не входят в резервную копию.</p>
+      <p>Внешние запросы требуют подтверждения в меню расширения. Настройки модели, правила и ключ не входят в резервную копию.</p>
       <label>Доступ
         <select id="ai-mode">
           <option value="off">Без модели</option>
@@ -69,6 +69,25 @@
       <label>Ключ API<input id="ai-key" type="password" autocomplete="new-password"></label>
       <label><input id="ai-forget" type="checkbox"> Удалить сохранённый ключ</label>
       <p>Доверяйте только проверенным адресам. Сервер получит текст и ключ. Даже локальный сервер может передавать данные дальше.</p>
+      <label>Дополнение текста
+        <select id="ai-trigger">
+          <option value="manual">Вручную из меню расширения</option>
+          <option value="fixed">Chrome · через 800 мс</option>
+          <option value="adaptive">Chrome · по скорости набора</option>
+        </select>
+      </label>
+      <p>Автоматический режим передаёт текст встроенной модели без предпросмотра на разрешённых сайтах. Для других моделей действует ручной режим.</p>
+      <label>Контекст дополнения
+        <select id="ai-context">
+          <option value="draft">Только текст поля</option>
+          <option value="chat">Также до трёх последних сообщений</option>
+          <option value="page">Также сообщения и заголовок раздела</option>
+        </select>
+      </label>
+      <label>Общие правила<textarea id="ai-rules" maxlength="1024"></textarea></label>
+      <label>Правила сайтов · по одной строке на точный адрес без пути
+        <textarea id="ai-domains" maxlength="8192" placeholder="example.org Используй деловой стиль"></textarea>
+      </label>
       <button id="ai-save" disabled>Сохранить модель</button>
       <p id="ai-status" role="status"></p>
     </template>

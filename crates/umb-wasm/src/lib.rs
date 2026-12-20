@@ -66,3 +66,14 @@ pub fn admits(mode: &str, host: &str, sites: &str) -> bool {
 pub fn mask(text: &str) -> Option<String> {
     umb_core::models::mask(text)
 }
+
+#[wasm_bindgen]
+pub fn completion(
+    host: &str,
+    rules: &str,
+    domains: &str,
+    context: &str,
+    draft: &str,
+) -> Option<String> {
+    umb_core::models::completion(host, rules, domains, context, draft)
+}
