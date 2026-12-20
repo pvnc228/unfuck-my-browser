@@ -12,11 +12,11 @@ export function modelSettings(panel: HTMLElement) {
   const mode = control("mode");
   const sites = control("sites");
   let previous: Config;
-  const fields = ["minute", "daily", "budget", "inputRate", "outputRate", "ceiling"] as const;
-  const scale = (name: string) => ["budget", "inputRate", "outputRate"].includes(name) ? 1e6 : 1;
+  const fields = ["minute", "daily", "budget", "inputRate", "cacheRate", "outputRate", "ceiling"] as const;
+  const scale = (name: string) => ["budget", "inputRate", "cacheRate", "outputRate"].includes(name) ? 1e6 : 1;
   const lookup = control("import");
   function resetQuote() {
-    for (const name of ["inputRate", "outputRate", "ceiling"]) control(name).value = "";
+    for (const name of ["inputRate", "cacheRate", "outputRate", "ceiling"]) control(name).value = "";
     show();
   }
   base.oninput = model.oninput = resetQuote;
@@ -28,8 +28,8 @@ export function modelSettings(panel: HTMLElement) {
       if (!await chrome.permissions.request({ origins: [new URL(routerBase).origin + "/*"] })) throw Error();
       const quote = await routerPrices(id);
       if (base.value.trim() !== routerBase || model.value.trim() !== id || kind.value !== "openai") return;
-      for (const name of ["inputRate", "outputRate", "ceiling"] as const) {
-        if (!control(name).value) control(name).value = String(quote[name]);
+      for (const name of ["inputRate", "cacheRate", "outputRate", "ceiling"] as const) {
+        if (!control(name).value && quote[name] !== undefined) control(name).value = String(quote[name]);
       }
       status.textContent = "Проверьте цены и окно контекста перед сохранением.";
     } catch { status.textContent = "Не удалось получить цены. Укажите их вручную."; }

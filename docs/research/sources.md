@@ -114,3 +114,8 @@ Google [chrome.dom.openOrClosedShadowRoot](https://developer.chrome.com/docs/ext
 ### P4.R · Platform primitives, 19 December 2026
 
 [Web Crypto](https://www.w3.org/TR/WebCryptoAPI/) defines RSA-OAEP, AES-GCM with additional authenticated data, HMAC, PBKDF2 and structured cloning of CryptoKey. Use Chrome's implementation and fresh random 96-bit GCM IVs. [OWASP PBKDF2 guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#pbkdf2) gives 600,000 iterations for SHA-256. This CPU-only alternative to Argon2id avoids another WASM dependency and has weaker resistance to parallel guessing. Require long independent passphrases. [Chrome session storage](https://developer.chrome.com/docs/extensions/reference/api/storage#property-session) is memory backed and restricted to trusted contexts by default. [Idle](https://developer.chrome.com/docs/extensions/reference/api/idle) reports locked and idle states and allows querying the current state. Neither guarantees notification during suspension. Check on access too.
+
+<a id="p8-cache"></a>
+### P8 · Cache reads
+
+Checked 20 December 2026. [OpenAI](https://developers.openai.com/api/docs/guides/prompt-caching) and [Gemini](https://ai.google.dev/api/generate-content) include cache hits in the prompt total. [Anthropic](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) reports ordinary input and hits separately. The [OpenRouter probe](alternatives.md#p8-probe) also returned input_cache_read of 0.00000001 USD per token. No live billing check.

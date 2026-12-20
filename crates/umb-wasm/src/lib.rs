@@ -79,8 +79,15 @@ pub fn completion(
 }
 
 #[wasm_bindgen]
-pub fn charge(input: u32, output: u32, prompt_rate: u32, reply_rate: u32) -> u64 {
-    umb_core::budget::charge(input, output, prompt_rate, reply_rate)
+pub fn charge(
+    input: u32,
+    output: u32,
+    prompt_rate: u32,
+    reply_rate: u32,
+    cached: u32,
+    cache_rate: u32,
+) -> u64 {
+    umb_core::budget::charge(input, output, prompt_rate, reply_rate, cached, cache_rate)
 }
 
 #[wasm_bindgen]

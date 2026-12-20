@@ -21,3 +21,9 @@ Unlock the vault and open model settings. The totals are a snapshot on open or s
 - [x] Independent review identified rejection of explicit zero prices. Reproduced the failing test, corrected validation, lookup and zero reservations, then verified paid and free rows.
 - [x] Run `npm.cmd run build`, `cargo fmt --all --check`, `cargo clippy --all-targets --all-features --locked -- -D warnings`, `npm.cmd test` and `ruff check tests`. All passed, including 21 Rust and 27 Node tests. Fixtures cover UTC rollovers, missing or inconsistent usage, delayed settlement, repricing, free rates and retry.
 - [x] Chrome 159 passed the chrome, dictionary, sessions, vault, models, completions and budget scripts under tests/ with Python. Real Windows DPAPI communication and loopback delivery passed. Native host removed. Simulated inference covered automatic daily denial, adaptive delay and Tab reset. No live model invocation or paid traffic in P8. Next is P9.R.
+
+## Cache read rate
+
+Use [provider accounting](../docs/research/sources.md#p8-cache) and [reserve before dispatch](../docs/research/findings.md#p8-budget). Optional cached input pricing defaults to the regular rate. Zero means free. Reserve at the higher rate, split the reported total once and round the combined cost once. Keep the reservation for inconsistent counts or separately priced cache writes. Verify all three formats, import, persistence and settlement.
+
+Verified with 22 Rust and 28 Node tests, formatting, Clippy, Ruff, build and python tests/budget.py in Chrome 159. The synthetic response reported two cached prompt tokens and three output tokens. Rates of USD 0.50 for reads and 2 for output per million settled to USD 0.000007. The manual rate survived restart. OpenRouter metadata import used a fixture.

@@ -287,7 +287,7 @@ export async function generate(p: Provider, text: string, signal: AbortSignal, r
   return responseText(kind, payload);
 }
 
-export type Usage = { input: number; output: number };
+export type Usage = { input: number; output: number; cached: number };
 
 function tokens(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
@@ -298,18 +298,22 @@ export function readUsage(kind: NetworkProvider, payload: unknown): Usage | unde
   const u = object(kind === "gemini" ? root?.usageMetadata : root?.usage);
   if (!u) return;
   if (kind === "gemini") {
-    const { promptTokenCount: input, totalTokenCount: total, candidatesTokenCount: reply } = u;
-    if (tokens(input) && tokens(total) && tokens(reply) && total >= input + reply)
-      return { input, output: total - input };
+    const { promptTokenCount: input, totalTokenCount: total, candidatesTokenCount: reply, cachedContentTokenCount: cached = 0 } = u;
+    if (tokens(input) && tokens(total) && tokens(reply) && total >= input + reply && tokens(cached) && cached <= input)
+      return { input, output: total - input, cached };
   } else if (kind === "anthropic") {
     const { input_tokens: input, output_tokens: output, cache_creation_input_tokens: write = 0,
       cache_read_input_tokens: read = 0 } = u;
     if (tokens(input) && tokens(output) && write === 0 && tokens(read) && tokens(input + read))
-      return { input: input + read, output };
+      return { input: input + read, output, cached: read };
   } else if (kind === "openai") {
     const { prompt_tokens: input, completion_tokens: output, total_tokens: total } = u;
-    if (tokens(input) && tokens(output) && (total === undefined || total === input + output))
-      return { input, output };
+    const details = object(u.prompt_tokens_details);
+    if (u.prompt_tokens_details != null && !details) return;
+    const { cached_tokens: cached = 0, cache_write_tokens: write = 0 } = details ?? {};
+    if (tokens(input) && tokens(output) && (total === undefined || total === input + output) &&
+        tokens(cached) && cached <= input && write === 0)
+      return { input, output, cached };
   }
 }
 
@@ -332,5 +336,6 @@ export async function routerPrices(model: string) {
     return micros / 1e6;
   }
   if (!tokens(row?.context_length) || !row.context_length || Number(price?.request ?? 0) !== 0) return invalidResponse();
-  return { inputRate: rate(price?.prompt), outputRate: rate(price?.completion), ceiling: row.context_length };
+  return { inputRate: rate(price?.prompt), outputRate: rate(price?.completion),
+    cacheRate: price?.input_cache_read == null ? undefined : rate(price.input_cache_read), ceiling: row.context_length };
 }

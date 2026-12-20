@@ -30,7 +30,7 @@ globalThis.fetch = async (url, opts) => {
   const number = ++globalThis.calls;
   if (number === 1) await new Promise(resolve => globalThis.finish = resolve);
   return Response.json({choices:[{message:{content:"reply"}}],
-    usage:number === 1 ? {prompt_tokens:2,completion_tokens:3} : undefined});
+    usage:number === 1 ? {prompt_tokens:2,completion_tokens:3,prompt_tokens_details:{cached_tokens:2}} : undefined});
 };
 """)
     ctx, _, options = await launch(pw, root)
@@ -45,7 +45,11 @@ globalThis.fetch = async (url, opts) => {
                         {
                             "id": "fixture",
                             "context_length": 1000,
-                            "pricing": {"prompt": "0", "completion": "0.000002"},
+                            "pricing": {
+                                "prompt": "0",
+                                "completion": "0.000002",
+                                "input_cache_read": "0.00000001",
+                            },
                         }
                     ]
                 }
@@ -60,10 +64,12 @@ globalThis.fetch = async (url, opts) => {
             "document.querySelector('#ai-ceiling').value === '1000'"
         )
         assert await options.locator("#ai-inputRate").input_value() == "1"
+        assert await options.locator("#ai-cacheRate").input_value() == "0.01"
         assert await options.locator("#ai-outputRate").input_value() == "2"
         await options.locator("#ai-model").fill("changed")
         assert await options.locator("#ai-ceiling").input_value() == ""
         assert await options.locator("#ai-inputRate").input_value() == ""
+        assert await options.locator("#ai-cacheRate").input_value() == ""
         worker = next(w for w in ctx.service_workers if w.url.endswith("/worker.js"))
         url = options.url.replace("options.html", "popup.html")
         clients = [await ctx.new_page(), await ctx.new_page()]
@@ -105,7 +111,7 @@ globalThis.fetch = async (url, opts) => {
         )
         await send(0, "Расход неизвестен")
         assert await worker.evaluate("calls") == 0
-        await save(inputRate="1", outputRate="2", ceiling="1000")
+        await save(inputRate="1", cacheRate="0.5", outputRate="2", ceiling="1000")
         await send(0)
         async with asyncio.timeout(5):
             while not await worker.evaluate("calls"):
@@ -114,9 +120,9 @@ globalThis.fetch = async (url, opts) => {
         assert await worker.evaluate("calls") == 1
         await worker.evaluate("finish()")
         await clients[0].locator("pre").filter(has_text="reply").wait_for()
-        await save(budget="0.003056", minute="1")
+        await save(budget="0.003055", minute="1")
         totals = await options.locator("#ai-totals").inner_text()
-        assert "0.000008 USD" in totals and "Сегодня — 1" in totals, totals
+        assert "0.000007 USD" in totals and "Сегодня — 1" in totals, totals
         await send(1, "60 секунд")
         await save(minute="", daily="1")
         await send(1, "дневной")
@@ -132,7 +138,8 @@ globalThis.fetch = async (url, opts) => {
         await options.locator("#ai-save:enabled").wait_for()
         totals = await options.locator("#ai-totals").inner_text()
         assert "Сегодня — 2" in totals and "В резерве 0.003048 USD" in totals, totals
-        assert await options.locator("#ai-budget").input_value() == "0.003056"
+        assert await options.locator("#ai-cacheRate").input_value() == "0.5"
+        assert await options.locator("#ai-budget").input_value() == "0.003055"
         print(
             ctx.browser.version,
             "two tabs, limits, settlement, missing usage and restart passed",
