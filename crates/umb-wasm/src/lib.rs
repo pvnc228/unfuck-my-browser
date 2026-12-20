@@ -29,6 +29,9 @@ impl Lexicon {
     pub fn add(&mut self, aff: &str, dic: &str) -> Result<(), String> {
         self.0.add(aff, dic)
     }
+    pub fn demo(&self, input: &str) -> Option<String> {
+        umb_core::typing::demo_suggestion(&self.0, input)
+    }
     pub fn known(&self, word: &str) -> bool {
         self.0.known(word)
     }

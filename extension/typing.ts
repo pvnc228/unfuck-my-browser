@@ -61,6 +61,7 @@
   }
   let changed = false;
   chrome.storage.local.onChanged.addListener(changes => {
+    if (changes.dictionaries) cancel(true);
     if (changes.mode) {
       changed = true;
       configure(changes.mode.newValue ?? "tab");

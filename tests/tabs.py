@@ -2,6 +2,8 @@
 
 import asyncio
 
+from playwright.async_api import expect
+
 
 async def check_tabs(ctx, page, attach, evaluate, target):
     async def fixture(route):
@@ -24,7 +26,7 @@ async def check_tabs(ctx, page, attach, evaluate, target):
     await page.select_option("#unit", "1")
     await page.fill("#duration", "2")
     await page.click("form button")
-    await page.wait_for_function("document.querySelector('#notice').textContent === 'Сохранено'")
+    await expect(page.locator("#notice")).to_have_text("Сохранено")
 
     async def create(path):
         return await js("async path => (await chrome.tabs.create({url:'https://umb.test/'+path})).id", path)
@@ -92,7 +94,7 @@ async def check_tabs(ctx, page, attach, evaluate, target):
     for tab in [untouched, shadow, frame, media, pinned, second]:
         assert not await js(state, tab)
     assert not await js("async () => (await chrome.tabs.query({url:'https://umb.test/draft'}))[0].discarded")
-    assert set(await js("chrome.storage.local.get(null)")) <= {"automatic", "warnings", "seconds"}
+    assert set(await js("chrome.storage.local.get(null)")) <= {"automatic", "warnings", "seconds", "language"}
     await js("id => chrome.tabs.update(id,{active:true})", first)
     await page.wait_for_function("""async id => {
         const tab = await chrome.tabs.get(id);

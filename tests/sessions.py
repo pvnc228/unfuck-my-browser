@@ -12,7 +12,7 @@ BASE = "https://umb.invalid/"
 FIRST = ["+" + BASE + "a\n-" + BASE + "b", "-" + BASE + "a\n-" + BASE + "c"]
 
 
-async def launch(pw, root, restore=False, unlock=True, loopback=False):
+async def launch(pw, root, restore=False, unlock=True, loopback=False, russian=True):
     args = [
         "--disable-background-networking",
         "--enable-unsafe-extension-debugging",
@@ -38,6 +38,9 @@ async def launch(pw, root, restore=False, unlock=True, loopback=False):
     loaded = await cdp.send(
         "Extensions.loadUnpacked", {"path": str(root / "extension")}
     )
+    if russian:
+        worker = next(iter(ctx.service_workers), None) or await ctx.wait_for_event("serviceworker")
+        await worker.evaluate("chrome.storage.local.set({language:'ru'})")
     page = await ctx.new_page()
     await page.goto("chrome-extension://" + loaded["id"] + "/options.html")
     page.set_default_timeout(5000)

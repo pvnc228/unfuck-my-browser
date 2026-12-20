@@ -126,6 +126,7 @@ async def run(root):
                     )
 
             await attach("worker.js")
+            await worker.evaluate("chrome.storage.local.set({language:'ru'})")
             await worker.evaluate("chrome.action.openPopup()")
             popup = await attach("popup.html")
 
@@ -164,7 +165,7 @@ async def run(root):
             await page.wait_for_function("document.hasFocus()")
             await page.keyboard.press("Tab")
             assert await page.evaluate(
-                "document.activeElement.id === 'warnings' && getComputedStyle(document.activeElement).outlineStyle === 'solid'"
+                "document.activeElement.id === 'language' && getComputedStyle(document.activeElement).outlineStyle === 'solid'"
             )
             await check_options()
             assert base + "generated/umb_wasm_bg.wasm" in requests

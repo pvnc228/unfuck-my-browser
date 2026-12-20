@@ -36,6 +36,8 @@ async def run(pw, root, mode):
         cdp = await ctx.browser.new_browser_cdp_session()
         ext = await cdp.send("Extensions.loadUnpacked", {"path": str(pkg)})
         base = "chrome-extension://" + ext["id"] + "/"
+        worker = next(iter(ctx.service_workers), None) or await ctx.wait_for_event("serviceworker")
+        await worker.evaluate("chrome.storage.local.set({language:'ru'})")
         options = await ctx.new_page()
         await options.goto(base + "options.html")
         options.set_default_timeout(15000)

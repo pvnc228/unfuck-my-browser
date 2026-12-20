@@ -1,7 +1,12 @@
+import { savePreferences } from "./portability.js";
 import { modelPopup } from "./model-panel.js";
 import { vaultPanel } from "./vault-panel.js";
 import { address, keys, settings } from "./settings.js";
 import { check } from "./client.js";
+import { t } from "./messages.js";
+import { boot } from "./welcome.js";
+
+await boot();
 
 const run = document.querySelector<HTMLButtonElement>("#run")!;
 const status = document.querySelector("output")!;
@@ -10,14 +15,14 @@ run.onclick = async () => {
   if (run.getAttribute("aria-disabled") === "true") return;
   run.setAttribute("aria-disabled", "true");
   status.dataset.state = "pending";
-  status.textContent = "Проверяем ядро…";
+  status.textContent = t("ui.core.pending");
   try {
     const result = await check(sample);
     status.dataset.state = "ok";
-    status.textContent = "Ядро работает. Символов в строке: " + result;
+    status.textContent = t("ui.core.ok", { count: result });
   } catch {
     status.dataset.state = "error";
-    status.textContent = "Ядро не ответило. Повторите проверку или перезагрузите расширение.";
+    status.textContent = t("ui.core.error");
   } finally {
     run.removeAttribute("aria-disabled");
   }
@@ -29,14 +34,14 @@ if (options) options.onclick = () => chrome.runtime.openOptionsPage();
 const input = (id: string) => document.querySelector<HTMLInputElement>("#" + id)!;
 const notice = input("notice");
 function failed() {
-  notice.textContent = "Не удалось обновить настройки. Откройте страницу заново.";
+  notice.textContent = t("ui.settings.error");
 }
 
 async function setup() {
   const values = await settings();
   const interval = input("interval");
   const seconds = values.seconds;
-  interval.textContent = seconds % 60 ? seconds + " с" : seconds / 60 + " мин";
+  interval.textContent = seconds % 60 ? seconds + " " + t("unit.secondShort") : seconds / 60 + " " + t("unit.minuteShort");
   chrome.storage.local.onChanged.addListener(changes => {
     for (const key of ["warnings", "automatic"] as const) {
       if (changes[key]) input(key).checked = changes[key].newValue === true;
@@ -48,7 +53,7 @@ async function setup() {
     control.disabled = false;
     control.onchange = async () => {
       try {
-        await chrome.storage.local.set({ [key]: control.checked });
+        await savePreferences({ [key]: control.checked });
         if (options) await copies();
       } catch {
         control.checked = !control.checked;
@@ -89,12 +94,12 @@ async function setup() {
   chrome.storage.local.onChanged.addListener(changes => {
     if (changes.mode) readMode().catch(failed);
   });
-  typing.onchange = () => chrome.storage.local.set({ mode: typing.value }).catch(() => {
+  typing.onchange = () => savePreferences({ mode: typing.value }).catch(() => {
     failed();
     readMode().catch(failed);
   });
   const duration = input("duration");
-  const unit = document.querySelector("select")!;
+  const unit = document.querySelector<HTMLSelectElement>("#unit")!;
   unit.value = seconds % 60 ? "1" : "60";
   duration.value = String(seconds / Number(unit.value));
   const limit = () => { duration.max = String(Math.floor(0xffffffff / Number(unit.value))); };
@@ -103,9 +108,9 @@ async function setup() {
   document.querySelector("form")!.onsubmit = async event => {
     event.preventDefault();
     try {
-      await chrome.storage.local.set({ seconds: duration.valueAsNumber * Number(unit.value) });
+      await savePreferences({ seconds: duration.valueAsNumber * Number(unit.value) });
       interval.textContent = duration.value + " " + unit.selectedOptions[0].text;
-      notice.textContent = "Сохранено";
+      notice.textContent = t("ui.saved");
     } catch { failed(); }
   };
   const list = input("rules");
@@ -115,14 +120,14 @@ async function setup() {
     for (const key of Object.keys(rules)) {
       if (!/^(host|tab):/.test(key)) continue;
       const item = document.createElement("li");
-      item.textContent = key.startsWith("host:") ? key.slice(5) : "Вкладка №" + key.slice(4);
+      item.textContent = key.startsWith("host:") ? key.slice(5) : t("ui.rule.tab", { id: key.slice(4) });
       const remove = document.createElement("button");
-      remove.textContent = "Убрать";
+      remove.textContent = t("ui.rule.remove");
       remove.onclick = () => chrome.storage.session.remove(key).catch(failed);
       item.append(remove);
       list.append(item);
     }
-    if (!list.children.length) list.textContent = "Исключений пока нет";
+    if (!list.children.length) list.textContent = t("ui.rules.empty");
   }
   chrome.storage.session.onChanged.addListener(() => renderRules().catch(failed));
   await renderRules();
@@ -138,7 +143,7 @@ async function copies() {
   const url = active && address(active);
   const count = url ? tabs.filter(tab => address(tab) === url).length : 0;
   input("copies").textContent = input("warnings").checked && count > 1
-    ? "Вкладок с этим адресом: " + count : "";
+    ? t("ui.copies", { count }) : "";
 }
 
 setup().catch(failed);

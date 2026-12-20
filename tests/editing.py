@@ -129,6 +129,6 @@ async def check_editing(ctx, options, stop_worker):
     await page.keyboard.type("ghbdtn ")
     await page.wait_for_timeout(150)
     assert await a.input_value() == "ghbdtn "
-    assert set(await options.evaluate("chrome.storage.local.get(null)")) <= {"mode","seconds","automatic","warnings"}
+    assert set(await options.evaluate("chrome.storage.local.get(null)")) <= {"mode","seconds","automatic","warnings","language"}
     await page.close()
     print("P2: excluded inputs, disabled after reload and preference-only storage", flush=True)

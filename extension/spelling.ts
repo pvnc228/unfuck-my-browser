@@ -1,12 +1,14 @@
 import { personalize, typingAccess } from "./vault.js";
 import init, { Lexicon } from "./generated/umb_wasm.js";
+import { dictionaries, dictionaryDefaults } from "./languages.js";
 
 let loading: Promise<Lexicon> | undefined;
 async function load() {
   await init();
   const lex = new Lexicon();
   try {
-    for (const lang of ["en", "ru", "de", "es", "it", "fr"]) {
+    const values = await chrome.storage.local.get({ dictionaries: dictionaryDefaults });
+    for (const lang of dictionaries(values.dictionaries)) {
       const read = async (ext: string) => {
         const response = await fetch(chrome.runtime.getURL(lang + "." + ext));
         if (!response.ok) throw new Error("Missing dictionary");
@@ -21,9 +23,28 @@ async function load() {
   }
 }
 
+chrome.storage.local.onChanged.addListener(changes => {
+  if (!changes.dictionaries) return;
+  const previous = loading;
+  loading = undefined;
+  previous?.then(lex => lex.free(), () => {});
+});
+
+function dictionary() {
+  const pending = loading ??= load();
+  pending.catch(() => { if (pending === loading) loading = undefined; });
+  return pending;
+}
+
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message?.type !== "correct") return false;
   const word = message.word;
+  if (sender.id === chrome.runtime.id && sender.url === chrome.runtime.getURL("options.html") &&
+      sender.frameId === 0 && !sender.tab?.incognito && typeof word === "string" && /^\p{L}{4,32}$/u.test(word)) {
+    const pending = dictionary();
+    pending.then(lex => reply(loading === pending ? lex.demo(word) ?? null : null)).catch(() => reply(null));
+    return true;
+  }
   if (sender.id !== chrome.runtime.id || !sender.tab || sender.tab.incognito ||
       sender.frameId !== 0 || !/^https?:/.test(sender.url ?? "") ||
       typeof word !== "string" || !/^\p{L}{4,32}$/u.test(word)) {
@@ -36,9 +57,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     void typingAccess().then(access => personalize(access, id, word, undefined, message.proof, reply));
     return true;
   }
-  loading ??= load().catch(error => { loading = undefined; throw error; });
-  Promise.all([loading, typingAccess()]).then(([lex, access]) => {
-    if (lex.known(word)) return reply(null);
+  const pending = dictionary();
+  Promise.all([pending, typingAccess()]).then(([lex, access]) => {
+    if (pending !== loading || lex.known(word)) return reply(null);
     const replacement = lex.correct(word);
     if (!id) return reply({ replacement });
     personalize(access, id, word, replacement, undefined, reply);

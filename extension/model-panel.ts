@@ -1,5 +1,6 @@
 import { endpoint, routerBase, routerPrices } from "./providers.js";
 import type { Config } from "./models.js";
+import { t } from "./messages.js";
 
 export function modelSettings(panel: HTMLElement) {
   const control = (name: string) => panel.querySelector<HTMLInputElement>("#ai-" + name)!;
@@ -31,8 +32,8 @@ export function modelSettings(panel: HTMLElement) {
       for (const name of ["inputRate", "cacheRate", "outputRate", "ceiling"] as const) {
         if (!control(name).value && quote[name] !== undefined) control(name).value = String(quote[name]);
       }
-      status.textContent = "Проверьте цены и окно контекста перед сохранением.";
-    } catch { status.textContent = "Не удалось получить цены. Укажите их вручную."; }
+      status.textContent = t("models.quote.check");
+    } catch { status.textContent = t("models.quote.error"); }
     finally { lookup.disabled = false; }
   };
   function show() {
@@ -41,7 +42,7 @@ export function modelSettings(panel: HTMLElement) {
     lookup.hidden = kind.value !== "openai" || base.value.trim() !== routerBase;
     base.parentElement!.hidden = !(local || kind.value === "openai");
     key.parentElement!.hidden = local || kind.value === "builtin";
-    model.placeholder = kind.value === "builtin" ? "en, ru, de, fr, it, es" : "ID модели";
+    model.placeholder = kind.value === "builtin" ? "en, ru, de, fr, it, es" : t("models.modelId");
     base.placeholder = local ? "http://127.0.0.1:11434" : "https://api.openai.com/v1";
   }
   kind.onchange = () => {
@@ -52,7 +53,7 @@ export function modelSettings(panel: HTMLElement) {
     resetQuote();
   };
   function failed() {
-    status.textContent = "Проверьте адрес, доступ к сайту API, ключ, модель, сайты, лимиты и обе цены.";
+    status.textContent = t("models.validation");
     button.disabled = !previous;
   }
   function request(message: object) {
@@ -63,7 +64,7 @@ export function modelSettings(panel: HTMLElement) {
       if (msg.error) return failed();
       if (msg.saved) {
         key.value = "";
-        status.textContent = "Сохранено.";
+        status.textContent = t("models.saved");
         request({ action: "get" });
         return;
       }
@@ -72,15 +73,17 @@ export function modelSettings(panel: HTMLElement) {
         const value = previous[name];
         control(name).value = value === undefined ? "" : String(value / scale(name));
       }
-      const t = msg.totals;
-      control("totals").textContent = `Сегодня — ${t.day} · Неделя — ${t.week} · Месяц — ${t.month}. ` +
-        `За месяц ≈ ${t.spent / 1e6} USD · В резерве ${t.held / 1e6} USD · Без оценки или вне границ — ${t.unknown}.`;
+      const totals = msg.totals;
+      control("totals").textContent = t("models.totals", {
+        day: totals.day, week: totals.week, month: totals.month, spent: totals.spent / 1e6,
+        held: totals.held / 1e6, unknown: totals.unknown
+      });
       for (const name of ["mode", "kind", "model", "base", "sites"] as const) control(name).value = previous[name];
       control("trigger").value = previous.trigger ?? "manual";
       control("context").value = previous.context ?? "draft";
       control("rules").value = previous.rules ?? "";
       control("domains").value = previous.domains ?? "";
-      key.placeholder = msg.hasKey ? "Сохранён · пустое поле оставит прежний ключ для того же API" : "";
+      key.placeholder = msg.hasKey ? t("models.keySaved") : "";
       control("forget").checked = false;
       show();
       button.disabled = false;
@@ -89,7 +92,7 @@ export function modelSettings(panel: HTMLElement) {
   }
   button.onclick = async () => {
     status.textContent = "";
-    if (mode.value === "deny" && !confirm("Разрешить запросы на всех сайтах, кроме перечисленных?")) return;
+    if (mode.value === "deny" && !confirm(t("models.allowConfirm"))) return;
     const config: Config = { kind: kind.value, mode: mode.value, model: model.value.trim(), key: key.value.trim(),
       trigger: control("trigger").value, context: control("context").value,
       rules: control("rules").value, domains: control("domains").value,
@@ -143,12 +146,12 @@ export function modelPopup(panel: HTMLElement) {
   preview.onclick = () => start(false);
   complete.onclick = () => start(true);
   function start(completion: boolean) {
-    reset("Проверяем доступ…");
+    reset(t("models.popup.checking"));
     complete.disabled = preview.disabled = true;
     cancel.hidden = false;
     const channel = port = chrome.runtime.connect({ name: "models" });
     function failed() {
-      if (port === channel) reset("Запрос недоступен. Проверьте режим, сайт, поле, модель и доступ к API.");
+      if (port === channel) reset(t("models.popup.error"));
     }
     timer = window.setTimeout(failed, 60000);
     channel.onDisconnect.addListener(failed);
@@ -156,9 +159,8 @@ export function modelPopup(panel: HTMLElement) {
       if (channel !== port) return;
       if (msg.limit) {
         const reasons: Record<string, string> = {
-          minute: "Достигнут лимит за 60 секунд.", daily: "Достигнут дневной лимит.",
-          budget: "Бюджета на месяц недостаточно для резерва.",
-          unknown: "Расход неизвестен. Проверьте цены, окно модели и расходы за месяц."
+          minute: t("models.limit.minute"), daily: t("models.limit.daily"),
+          budget: t("models.limit.budget"), unknown: t("models.limit.unknown")
         };
         return reset(reasons[msg.limit]);
       }
@@ -167,21 +169,22 @@ export function modelPopup(panel: HTMLElement) {
         reset();
         return window.close();
       }
-      if (typeof msg.result === "string") return reset(msg.result ? "Ответ модели" : "Пустой ответ модели", msg.result);
+      if (typeof msg.result === "string") return reset(msg.result ? t("models.response") : t("models.response.empty"), msg.result);
       if (msg.prompt) {
         try {
           const result = await session!.prompt(msg.prompt);
           if (port !== channel) return;
           if (completion) channel.postMessage({ action: "result", result });
-          else reset("Ответ Chrome", result);
+          else reset(t("models.response.chrome"), result);
         } catch { failed(); }
         return;
       }
       body.textContent = msg.text;
-      status.textContent = msg.host + " → " + msg.target + " · " + msg.model +
-        (msg.masked ? " · Возможный секрет скрыт до конца раздела." : "") + " Проверьте текст перед отправкой.";
+      status.textContent = msg.masked
+        ? t("models.preview.masked", { host: msg.host, target: msg.target, model: msg.model })
+        : t("models.preview", { host: msg.host, target: msg.target, model: msg.model });
       if (msg.preparing) {
-        status.textContent += " Подготавливаем модель Chrome…";
+        status.textContent += " " + t("models.preparing");
         return;
       }
       if (msg.builtin) {
@@ -190,7 +193,7 @@ export function modelPopup(panel: HTMLElement) {
         const options = { expectedInputs: languages, expectedOutputs: languages };
         try {
           if (!api || await api.availability(options) !== "available") {
-            if (channel === port) reset("Встроенная модель Chrome недоступна для этого языка или устройства.");
+            if (channel === port) reset(t("models.chrome.unavailable"));
             return;
           }
           if (port !== channel) return;
@@ -205,7 +208,7 @@ export function modelPopup(panel: HTMLElement) {
   };
   send.onclick = () => {
     send.hidden = true;
-    status.textContent = "Ожидаем ответ…";
+    status.textContent = t("models.sending");
     port?.postMessage({ action: "send" });
   };
   chrome.storage.session.onChanged.addListener(changes => {

@@ -119,3 +119,8 @@ Google [chrome.dom.openOrClosedShadowRoot](https://developer.chrome.com/docs/ext
 ### P8 · Cache reads
 
 Checked 20 December 2026. [OpenAI](https://developers.openai.com/api/docs/guides/prompt-caching) and [Gemini](https://ai.google.dev/api/generate-content) include cache hits in the prompt total. [Anthropic](https://platform.claude.com/docs/en/build-with-claude/prompt-caching) reports ordinary input and hits separately. The [OpenRouter probe](alternatives.md#p8-probe) also returned input_cache_read of 0.00000001 USD per token. No live billing check.
+
+<a id="p9-locks"></a>
+### P9 · Concurrent writes, 20 December 2026
+
+[Web Locks](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API) serialize cooperating same-origin contexts until the callback promise settles. Use one exclusive lock across popup and options for preference writes and revalidation. Chrome Sync on other devices does not share the lock. A change delivered after the final read can still win or be overwritten. Test two competing confirmations and actual extension pages.

@@ -6,7 +6,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from playwright.async_api import async_playwright
+from playwright.async_api import async_playwright, expect
 
 from sessions import BASE, launch
 
@@ -60,9 +60,7 @@ globalThis.fetch = async (url, opts) => {
         await options.locator("#ai-model").fill("fixture")
         await options.locator("#ai-inputRate").fill("1")
         await options.locator("#ai-import").click()
-        await options.wait_for_function(
-            "document.querySelector('#ai-ceiling').value === '1000'"
-        )
+        await expect(options.locator("#ai-ceiling")).to_have_value("1000")
         assert await options.locator("#ai-inputRate").input_value() == "1"
         assert await options.locator("#ai-cacheRate").input_value() == "0.01"
         assert await options.locator("#ai-outputRate").input_value() == "2"

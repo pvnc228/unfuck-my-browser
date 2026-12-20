@@ -1,12 +1,14 @@
+import { formatDate, t } from "./messages.js";
+
 export function sessionPanel(container: HTMLElement) {
   const panel = document.createElement("section");
   container.append(panel);
   const title = document.createElement("h2");
-  title.textContent = "Сеансы";
+  title.textContent = t("sessions.title");
   const status = document.createElement("p");
   status.role = "status";
   const select = document.createElement("select");
-  select.setAttribute("aria-label", "Снимок");
+  select.setAttribute("aria-label", t("sessions.select"));
   const list = document.createElement("ol");
   function button(label: string, action: string) {
     const element = document.createElement("button");
@@ -15,9 +17,9 @@ export function sessionPanel(container: HTMLElement) {
     element.onclick = () => send(action);
     return element;
   }
-  const refresh = button("Сверить", "preview");
-  const open = button("Открыть следующее окно", "open");
-  const finish = button("Снять защиту снимка", "finish");
+  const refresh = button(t("sessions.refresh"), "preview");
+  const open = button(t("sessions.open"), "open");
+  const finish = button(t("sessions.finish"), "finish");
   panel.append(title, select, refresh, list, status, open, finish);
   let token: string | undefined;
   select.onchange = () => send("preview");
@@ -26,42 +28,42 @@ export function sessionPanel(container: HTMLElement) {
     const port = chrome.runtime.connect({ name: "sessions" });
     port.onDisconnect.addListener(() => {
       refresh.disabled = false;
-      status.textContent = "Связь прервана. Сверьте окна заново.";
+      status.textContent = t("sessions.disconnect");
     });
     port.onMessage.addListener(result => {
       port.disconnect();
       refresh.disabled = select.disabled = false;
       if (result.error) {
-        status.textContent = "Проверьте окна Chrome и повторите сверку.";
+        status.textContent = t("sessions.error");
         return;
       }
       if (result.done) return send("preview");
       select.replaceChildren();
       list.replaceChildren();
       for (const snapshot of result.choices) {
-        const label = new Date(snapshot.time).toLocaleString() + " · " + snapshot.windows.length +
-          (result.target === snapshot.id ? " · защищён" : "");
+        const label = formatDate(new Date(snapshot.time)) + " · " + snapshot.windows.length +
+          (result.target === snapshot.id ? t("sessions.target") : "");
         select.add(new Option(label, snapshot.id));
       }
       if (!result.selected) {
-        status.textContent = "Снимков пока нет. Нажмите «Сверить» после открытия вкладок.";
+        status.textContent = t("sessions.none");
         return;
       }
       select.value = result.selected.id;
       token = result.token;
       for (const [i, window] of result.selected.windows.entries()) {
         const item = document.createElement("li");
-        item.textContent = ["Открыто", "Отсутствует", "Проверьте вручную"][result.states[i]] +
-          " · " + window.replaceAll("\n", " → ");
+        const state = ["sessions.state.open", "sessions.state.missing", "sessions.state.review"][result.states[i]]
+          ?? "sessions.state.review";
+        item.textContent = t(state) + " · " + window.replaceAll("\n", " → ");
         list.append(item);
       }
       const locked = result.target && result.target !== select.value;
       finish.disabled = locked || !result.target;
-      finish.textContent = result.pending !== undefined ? "Я проверил окна" : "Снять защиту снимка";
+      finish.textContent = result.pending !== undefined ? t("sessions.finishChecked") : t("sessions.finish");
       open.disabled = locked || result.next < 0 || result.pending !== undefined;
-      status.textContent = locked ? "Сначала завершите восстановление защищённого снимка." :
-        result.pending !== undefined ? "Операция прервана. Проверьте открытые окна перед продолжением." :
-        "Дождитесь восстановления Chrome. Знак + означает закрепление.";
+      status.textContent = locked ? t("sessions.locked") :
+        result.pending !== undefined ? t("sessions.pending") : t("sessions.wait");
     });
     port.postMessage({ action, id: select.value, token });
   }

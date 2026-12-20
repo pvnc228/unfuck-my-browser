@@ -1,0 +1,184 @@
+const locales = ["en", "de", "fr", "es", "it"] as const;
+type Locale = typeof locales[number];
+
+const translations: Record<string, readonly [string, string, string, string, string]> = {
+  "Настройки · Unfuck My Browser": ["Settings · Unfuck My Browser", "Einstellungen · Unfuck My Browser", "Paramètres · Unfuck My Browser", "Configuración · Unfuck My Browser", "Impostazioni · Unfuck My Browser"],
+  "Unfuck My Browser · Настройки": ["Unfuck My Browser · Settings", "Unfuck My Browser · Einstellungen", "Unfuck My Browser · Paramètres", "Unfuck My Browser · Configuración", "Unfuck My Browser · Impostazioni"],
+  "Настройки": ["Settings", "Einstellungen", "Paramètres", "Configuración", "Impostazioni"],
+  "Вкладки": ["Tabs", "Tabs", "Onglets", "Pestañas", "Schede"],
+  "Предупреждать о дублях": ["Warn about duplicates", "Vor Duplikaten warnen", "Signaler les doublons", "Avisar de duplicados", "Avvisa dei duplicati"],
+  "Выгружать после простоя": ["Discard after idle", "Bei Inaktivität verwerfen", "Décharger après une période d'inactivité", "Descartar tras un período de inactividad", "Sospendi dopo un periodo di inattività"],
+  "Минимальное время без активности": ["Minimum idle time", "Mindestdauer ohne Aktivität", "Durée minimale d'inactivité", "Tiempo mínimo de inactividad", "Tempo minimo di inattività"],
+  "мин": ["min", "Min.", "min", "min", "min"],
+  "сек": ["sec", "Sek.", "s", "s", "s"],
+  "Сохранить": ["Save", "Speichern", "Enregistrer", "Guardar", "Salva"],
+  "Chrome может задержать проверку. При возврате страница загрузится заново. Вкладки с вводом, формами, медиаплеерами или неизвестным состоянием пропускаются.": [
+    "Chrome may delay the check. When you return, the page will reload. Tabs with input, forms, media players, or an unknown state are skipped.",
+    "Chrome kann die Prüfung verzögern. Bei Ihrer Rückkehr wird die Seite neu geladen. Tabs mit Eingaben, Formularen, Medienplayern oder unbekanntem Zustand werden übersprungen.",
+    "Chrome peut retarder la vérification. À votre retour, la page sera rechargée. Les onglets avec du texte saisi, des formulaires, des lecteurs multimédias ou un état inconnu sont ignorés.",
+    "Chrome puede retrasar la comprobación. Al volver, la página se cargará de nuevo. Se omiten las pestañas con texto introducido, formularios, reproductores multimedia o un estado desconocido.",
+    "Chrome potrebbe ritardare il controllo. Al tuo ritorno, la pagina verrà ricaricata. Le schede con testo inserito, moduli, lettori multimediali o stato sconosciuto vengono ignorate."
+  ],
+  "Исключения": ["Exceptions", "Ausnahmen", "Exceptions", "Excepciones", "Eccezioni"],
+  "Добавляйте вкладки и сайты через значок расширения. Список очистится при перезапуске браузера или перезагрузке расширения.": [
+    "Add tabs and sites using the extension icon. The list is cleared when the browser restarts or the extension reloads.",
+    "Fügen Sie Tabs und Websites über das Erweiterungssymbol hinzu. Die Liste wird beim Neustart des Browsers oder Neuladen der Erweiterung geleert.",
+    "Ajoutez des onglets et des sites via l'icône de l'extension. La liste sera effacée au redémarrage du navigateur ou au rechargement de l'extension.",
+    "Añade pestañas y sitios mediante el icono de la extensión. La lista se borrará al reiniciar el navegador o recargar la extensión.",
+    "Aggiungi schede e siti tramite l'icona dell'estensione. L'elenco verrà cancellato al riavvio del browser o al ricaricamento dell'estensione."
+  ],
+  "Исправление ввода": ["Input correction", "Eingabekorrektur", "Correction de saisie", "Corrección de escritura", "Correzione del testo"],
+  "После пробела": ["After a space", "Nach einem Leerzeichen", "Après une espace", "Después de un espacio", "Dopo uno spazio"],
+  "Предложить замену по Tab": ["Suggest replacement with Tab", "Ersatz mit Tab vorschlagen", "Proposer un remplacement avec Tab", "Sugerir reemplazo con Tab", "Suggerisci la sostituzione con Tab"],
+  "Исправлять автоматически": ["Correct automatically", "Automatisch korrigieren", "Corriger automatiquement", "Corregir automáticamente", "Correggi automaticamente"],
+  "Не исправлять": ["Do not correct", "Nicht korrigieren", "Ne pas corriger", "No corregir", "Non correggere"],
+  "Проверка на устройстве · RU, EN, DE, FR, ES, IT. Раскладка EN ↔ RU. Esc скрывает подсказку, Ctrl+Z отменяет замену.": [
+    "On-device check · RU, EN, DE, FR, ES, IT. EN ↔ RU keyboard layout. Esc hides the suggestion, Ctrl+Z undoes the replacement.",
+    "Prüfung auf dem Gerät · RU, EN, DE, FR, ES, IT. Tastaturlayout EN ↔ RU. Esc blendet den Vorschlag aus, Strg+Z macht die Ersetzung rückgängig.",
+    "Vérification sur l'appareil · RU, EN, DE, FR, ES, IT. Disposition EN ↔ RU. Échap masque la suggestion, Ctrl+Z annule le remplacement.",
+    "Comprobación en el dispositivo · RU, EN, DE, FR, ES, IT. Distribución EN ↔ RU. Esc oculta la sugerencia, Ctrl+Z deshace el reemplazo.",
+    "Controllo sul dispositivo · RU, EN, DE, FR, ES, IT. Layout EN ↔ RU. Esc nasconde il suggerimento, Ctrl+Z annulla la sostituzione."
+  ],
+  "Проверка ядра": ["Core check", "Kernprüfung", "Vérification du noyau", "Comprobación del núcleo", "Verifica del nucleo"],
+  "Локально посчитаем символы в строке": ["Count the characters in the string locally", "Zeichen in der Zeichenfolge lokal zählen", "Compter localement les caractères de la chaîne", "Contar localmente los caracteres de la cadena", "Conta localmente i caratteri della stringa"],
+  "Проверка ещё не запускалась.": ["The check has not been run yet.", "Die Prüfung wurde noch nicht gestartet.", "La vérification n'a pas encore été lancée.", "La comprobación aún no se ha iniciado.", "Il controllo non è ancora stato avviato."],
+  "Проверить": ["Check", "Prüfen", "Vérifier", "Comprobar", "Verifica"],
+  "Единица времени": ["Time unit", "Zeiteinheit", "Unité de temps", "Unidad de tiempo", "Unità di tempo"],
+  "Модель": ["Model", "Modell", "Modèle", "Modelo", "Modello"],
+  "Внешние запросы требуют подтверждения в меню расширения. Настройки модели, правила и ключ не входят в резервную копию.": [
+    "External requests require confirmation in the extension menu. Model settings, rules, and the key are not included in the backup.",
+    "Externe Anfragen müssen im Erweiterungsmenü bestätigt werden. Modelleinstellungen, Regeln und Schlüssel sind nicht in der Sicherung enthalten.",
+    "Les requêtes externes nécessitent une confirmation dans le menu de l'extension. Les paramètres du modèle, les règles et la clé ne sont pas inclus dans la sauvegarde.",
+    "Las solicitudes externas requieren confirmación en el menú de la extensión. La configuración del modelo, las reglas y la clave no se incluyen en la copia de seguridad.",
+    "Le richieste esterne richiedono conferma nel menu dell'estensione. Le impostazioni del modello, le regole e la chiave non sono incluse nel backup."
+  ],
+  "Доступ": ["Access", "Zugriff", "Accès", "Acceso", "Accesso"],
+  "Без модели": ["Without a model", "Ohne Modell", "Sans modèle", "Sin modelo", "Senza modello"],
+  "Только сайты из списка": ["Only listed sites", "Nur Websites in der Liste", "Sites de la liste uniquement", "Solo los sitios de la lista", "Solo i siti nell'elenco"],
+  "Все сайты, кроме списка": ["All sites except those listed", "Alle Websites außer den Websites in der Liste", "Tous les sites sauf ceux de la liste", "Todos los sitios excepto los de la lista", "Tutti i siti tranne quelli nell'elenco"],
+  "Общий список · точные имена сайтов без портов, через пробел": [
+    "Shared list · exact site names without ports, separated by spaces",
+    "Gemeinsame Liste · genaue Websitenamen ohne Ports, durch Leerzeichen getrennt",
+    "Liste commune · noms de sites exacts sans ports, séparés par des espaces",
+    "Lista compartida · nombres exactos de sitios sin puertos, separados por espacios",
+    "Elenco condiviso · nomi esatti dei siti senza porte, separati da spazi"
+  ],
+  "Провайдер": ["Provider", "Anbieter", "Fournisseur", "Proveedor", "Provider"],
+  "OpenAI / совместимый API": ["OpenAI / compatible API", "OpenAI / kompatible API", "OpenAI / API compatible", "OpenAI / API compatible", "OpenAI / API compatibile"],
+  "Chrome · встроенная модель": ["Chrome · built-in model", "Chrome · integriertes Modell", "Chrome · modèle intégré", "Chrome · modelo integrado", "Chrome · modello integrato"],
+  "Базовый адрес API": ["Base API address", "API-Basisadresse", "Adresse de base de l'API", "Dirección base de la API", "Indirizzo API di base"],
+  "Модель · для Chrome укажите код языка": ["Model · enter a language code for Chrome", "Modell · für Chrome einen Sprachcode angeben", "Modèle · indiquez un code de langue pour Chrome", "Modelo · indica un código de idioma para Chrome", "Modello · inserisci un codice lingua per Chrome"],
+  "Ключ API": ["API key", "API-Schlüssel", "Clé API", "Clave de API", "Chiave API"],
+  "Удалить сохранённый ключ": ["Delete saved key", "Gespeicherten Schlüssel löschen", "Supprimer la clé enregistrée", "Eliminar la clave guardada", "Elimina la chiave salvata"],
+  "Доверяйте только проверенным адресам. Сервер получит текст и ключ. Даже локальный сервер может передавать данные дальше.": [
+    "Trust only verified addresses. The server will receive the text and key. Even a local server can forward data.",
+    "Vertrauen Sie nur geprüften Adressen. Der Server erhält den Text und den Schlüssel. Auch ein lokaler Server kann Daten weiterleiten.",
+    "Ne faites confiance qu'aux adresses vérifiées. Le serveur recevra le texte et la clé. Même un serveur local peut transférer les données.",
+    "Confía solo en direcciones verificadas. El servidor recibirá el texto y la clave. Incluso un servidor local puede reenviar datos.",
+    "Fidati solo degli indirizzi verificati. Il server riceverà il testo e la chiave. Anche un server locale può inoltrare i dati."
+  ],
+  "Дополнение текста": ["Text completion", "Textergänzung", "Complétion de texte", "Completar texto", "Completamento del testo"],
+  "Вручную из меню расширения": ["Manually from the extension menu", "Manuell im Erweiterungsmenü", "Manuellement depuis le menu de l'extension", "Manualmente desde el menú de la extensión", "Manualmente dal menu dell'estensione"],
+  "Chrome · через 800 мс": ["Chrome · after 800 ms", "Chrome · nach 800 ms", "Chrome · après 800 ms", "Chrome · después de 800 ms", "Chrome · dopo 800 ms"],
+  "Chrome · по скорости набора": ["Chrome · based on typing speed", "Chrome · je nach Tippgeschwindigkeit", "Chrome · selon la vitesse de frappe", "Chrome · según la velocidad de escritura", "Chrome · in base alla velocità di digitazione"],
+  "Автоматический режим передаёт текст встроенной модели без предпросмотра на разрешённых сайтах. Для других моделей действует ручной режим.": [
+    "Automatic mode sends text to the built-in model without a preview on allowed sites. Other models use manual mode.",
+    "Der automatische Modus sendet Text auf erlaubten Websites ohne Vorschau an das integrierte Modell. Für andere Modelle gilt der manuelle Modus.",
+    "Le mode automatique envoie le texte au modèle intégré sans aperçu sur les sites autorisés. Le mode manuel s'applique aux autres modèles.",
+    "El modo automático envía texto al modelo integrado sin vista previa en los sitios permitidos. Para otros modelos se aplica el modo manual.",
+    "La modalità automatica invia il testo al modello integrato senza anteprima sui siti consentiti. Per gli altri modelli si applica la modalità manuale."
+  ],
+  "Контекст дополнения": ["Completion context", "Kontext für Textergänzung", "Contexte de complétion", "Contexto de la generación", "Contesto del completamento"],
+  "Только текст поля": ["Field text only", "Nur Feldtext", "Texte du champ uniquement", "Solo el texto del campo", "Solo il testo del campo"],
+  "Также до трёх последних сообщений": ["Also include up to three recent messages", "Auch die letzten drei Nachrichten", "Inclure également jusqu'à trois messages récents", "Incluir también hasta tres mensajes recientes", "Includi anche fino a tre messaggi recenti"],
+  "Также сообщения и заголовок раздела": ["Also include messages and the section heading", "Auch Nachrichten und Abschnittstitel", "Inclure également les messages et le titre de la section", "Incluir también los mensajes y el título de la sección", "Includi anche messaggi e titolo della sezione"],
+  "Общие правила": ["General rules", "Allgemeine Regeln", "Règles générales", "Reglas generales", "Regole generali"],
+  "Правила сайтов · по одной строке на точный адрес без пути": [
+    "Site rules · one exact address per line, without a path",
+    "Website-Regeln · eine genaue Adresse pro Zeile, ohne Pfad",
+    "Règles par site · une adresse exacte par ligne, sans chemin",
+    "Reglas por sitio · una dirección exacta por línea, sin ruta",
+    "Regole per sito · un indirizzo esatto per riga, senza percorso"
+  ],
+  "example.org Используй деловой стиль": [
+    "example.org Use a professional tone",
+    "example.org Verwende einen sachlichen Stil",
+    "example.org Utilisez un ton professionnel",
+    "example.org Usa un tono profesional",
+    "example.org Usa un tono professionale"
+  ],
+  "Запросы и расходы · UTC": ["Requests and costs · UTC", "Anfragen und Kosten · UTC", "Requêtes et coûts · UTC", "Solicitudes y costes · UTC", "Richieste e costi · UTC"],
+  "Считаются попытки отправки во все модели. Неделя с понедельника. Пустое поле отключает лимит.": [
+    "Attempts to send to all models are counted. The week starts on Monday. Leave the field empty to disable the limit.",
+    "Sendversuche für alle Modelle werden gezählt. Die Woche beginnt am Montag. Ein leeres Feld deaktiviert das Limit.",
+    "Les tentatives d'envoi à tous les modèles sont comptabilisées. La semaine commence le lundi. Laissez le champ vide pour désactiver la limite.",
+    "Se cuentan los intentos de envío a todos los modelos. La semana empieza el lunes. Deja el campo vacío para desactivar el límite.",
+    "Vengono conteggiati i tentativi di invio a tutti i modelli. La settimana inizia di lunedì. Lascia il campo vuoto per disattivare il limite."
+  ],
+  "За последние 60 секунд": ["In the last 60 seconds", "In den letzten 60 Sekunden", "Au cours des 60 dernières secondes", "En los últimos 60 segundos", "Negli ultimi 60 secondi"],
+  "За день": ["Per day", "Pro Tag", "Par jour", "Al día", "Al giorno"],
+  "Бюджет облачных запросов за месяц, USD": ["Monthly cloud request budget, USD", "Monatliches Budget für Cloud-Anfragen, USD", "Budget mensuel des requêtes cloud, USD", "Presupuesto mensual para solicitudes en la nube, USD", "Budget mensile per le richieste cloud, USD"],
+  "Ввод, USD за миллион токенов": ["Input, USD per million tokens", "Eingabe, USD pro Million Tokens", "Entrée, USD par million de jetons", "Entrada, USD por millón de tokens", "Input, USD per milione di token"],
+  "Чтение из кэша, USD за миллион токенов": ["Cache read, USD per million tokens", "Cache-Lesezugriffe, USD pro Million Tokens", "Lecture du cache, USD par million de jetons", "Lectura de caché, USD por millón de tokens", "Lettura dalla cache, USD per milione di token"],
+  "По цене ввода": ["At the input price", "Zum Eingabepreis", "Au prix d'entrée", "Al precio de entrada", "Al prezzo di input"],
+  "Вывод, USD за миллион токенов": ["Output, USD per million tokens", "Ausgabe, USD pro Million Tokens", "Sortie, USD par million de jetons", "Salida, USD por millón de tokens", "Output, USD per milione di token"],
+  "Максимум входных токенов модели (полное окно контекста)": [
+    "Model input token maximum (full context window)",
+    "Maximale Eingabe-Tokenzahl des Modells (vollständiges Kontextfenster)",
+    "Nombre maximal de jetons d'entrée du modèle (fenêtre de contexte complète)",
+    "Máximo de tokens de entrada del modelo (ventana de contexto completa)",
+    "Numero massimo di token in input del modello (finestra di contesto completa)"
+  ],
+  "Заполнить пустые поля из API OpenRouter": ["Fill empty fields from the OpenRouter API", "Leere Felder mit Daten aus der OpenRouter-API ausfüllen", "Remplir les champs vides à partir de l'API OpenRouter", "Rellenar los campos vacíos desde la API de OpenRouter", "Compila i campi vuoti dall'API di OpenRouter"],
+  "Проверьте тариф перед сохранением. Оценка не учитывает доплаты провайдера. При бюджете нужны цены ввода и вывода и размер окна. Резервируем полное окно и 1024 токена ответа. Без отчёта резерв остаётся до конца месяца. Неизвестные расходы блокируют новые облачные запросы при включённом бюджете.": [
+    "Check the rate before saving. The estimate does not include provider surcharges. A budget requires input and output prices and the context window size. The full window and 1,024 response tokens are reserved. Without a report, the reservation remains until the end of the month. Unknown costs block new cloud requests when a budget is enabled.",
+    "Prüfen Sie den Tarif vor dem Speichern. Die Schätzung berücksichtigt keine Zuschläge des Anbieters. Für ein Budget sind Eingabe- und Ausgabepreise sowie die Größe des Kontextfensters erforderlich. Das gesamte Fenster und 1024 Antwort-Tokens werden reserviert. Ohne Bericht bleibt die Reservierung bis zum Monatsende bestehen. Unbekannte Kosten blockieren bei aktiviertem Budget neue Cloud-Anfragen.",
+    "Vérifiez le tarif avant l'enregistrement. L'estimation ne tient pas compte des suppléments du fournisseur. Un budget nécessite les prix d'entrée et de sortie ainsi que la taille de la fenêtre de contexte. La fenêtre complète et 1 024 jetons de réponse sont réservés. Sans rapport, la réservation reste jusqu'à la fin du mois. Les coûts inconnus bloquent les nouvelles requêtes cloud lorsque le budget est activé.",
+    "Comprueba la tarifa antes de guardar. La estimación no incluye recargos del proveedor. Un presupuesto requiere los precios de entrada y salida y el tamaño de la ventana de contexto. Se reservan la ventana completa y 1024 tokens de respuesta. Sin un informe, la reserva se mantiene hasta fin de mes. Los costes desconocidos bloquean nuevas solicitudes en la nube cuando hay un presupuesto activado.",
+    "Controlla la tariffa prima di salvare. La stima non include i sovrapprezzi del provider. Per un budget servono i prezzi di input e output e la dimensione della finestra di contesto. Vengono riservati l'intero contesto e 1024 token di risposta. Senza un report, la prenotazione rimane fino alla fine del mese. I costi sconosciuti bloccano le nuove richieste cloud quando è attivo un budget."
+  ],
+  "Сохранить модель": ["Save model", "Modell speichern", "Enregistrer le modèle", "Guardar modelo", "Salva modello"],
+  "Не выгружать до перезапуска": ["Do not discard until restart", "Bis zum Neustart nicht verwerfen", "Ne pas décharger avant le redémarrage", "No descartar hasta reiniciar", "Non sospendere fino al riavvio"],
+  "Эту вкладку": ["This tab", "Diesen Tab", "Cet onglet", "Esta pestaña", "Questa scheda"],
+  "Спросить модель": ["Ask the model", "Modell fragen", "Demander au modèle", "Preguntar al modelo", "Chiedi al modello"],
+  "Дополнить текст · Tab": ["Complete text · Tab", "Text ergänzen · Tab", "Compléter le texte · Tab", "Completar texto · Tab", "Completa il testo · Tab"],
+  "Показать текст поля": ["Show field text", "Feldtext anzeigen", "Afficher le texte du champ", "Mostrar el texto del campo", "Mostra il testo del campo"],
+  "Отправить как показано": ["Send as shown", "Wie angezeigt senden", "Envoyer tel qu'affiché", "Enviar tal como se muestra", "Invia come mostrato"],
+  "Отмена": ["Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"]
+};
+
+function translateRoot(root: Document | DocumentFragment, language: Locale) {
+  const index = locales.indexOf(language);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node: Node | null;
+  while ((node = walker.nextNode())) {
+    const parent = node.parentElement;
+    if (!parent || parent.closest("code, pre, textarea, script, style, [contenteditable]:not([contenteditable='false'])")) continue;
+    const original = node.nodeValue ?? "";
+    const source = original.trim();
+    const translated = translations[source]?.[index];
+    if (!source || !translated) continue;
+    const start = original.indexOf(source);
+    node.nodeValue = original.slice(0, start) + translated + original.slice(start + source.length);
+  }
+
+  for (const element of root.querySelectorAll<HTMLElement>("[aria-label], [placeholder], [title]")) {
+    for (const attribute of ["aria-label", "placeholder", "title"]) {
+      const source = element.getAttribute(attribute);
+      const translated = source && translations[source]?.[index];
+      if (translated) element.setAttribute(attribute, translated);
+    }
+  }
+}
+
+export function translateStatic(lang: string): void {
+  const requested = lang.trim().toLowerCase().split(/[-_]/, 1)[0] ?? "";
+  const language = requested === "ru" ? "ru" : locales.includes(requested as Locale) ? requested as Locale : "en";
+  document.documentElement.lang = language;
+  if (language === "ru") return;
+
+  translateRoot(document, language);
+  for (const template of document.querySelectorAll<HTMLTemplateElement>("template")) {
+    translateRoot(template.content, language);
+  }
+}

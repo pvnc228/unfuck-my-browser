@@ -143,3 +143,22 @@ pub fn confidence(seen: u32, reversals: u32) -> f64 {
 pub fn promote(seen: u32, reversals: u32) -> bool {
     confidence(seen, reversals) >= 0.8
 }
+
+/// The guide demonstrates completion without invoking a provider.
+pub fn demo_suggestion(lexicon: &Lexicon, input: &str) -> Option<String> {
+    let word = input.trim_end();
+    if word.eq_ignore_ascii_case("hello") {
+        return Some(format!("{word} world"));
+    }
+    lexicon.correct(word)
+}
+
+#[test]
+fn demo_completes_only_the_example() {
+    let lexicon = Lexicon::default();
+    assert_eq!(
+        demo_suggestion(&lexicon, "Hello ").as_deref(),
+        Some("Hello world")
+    );
+    assert_eq!(demo_suggestion(&lexicon, "Hello there"), None);
+}

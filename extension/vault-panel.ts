@@ -2,6 +2,7 @@ import { modelSettings } from "./model-panel.js";
 import type { Command, Dictionary } from "./dictionary.js";
 import { encode, random } from "./crypto.js";
 import { sessionPanel } from "./session-panel.js";
+import { t } from "./messages.js";
 
 type Result = { data?: Dictionary; error?: boolean; file?: string; mode: string; unlocked: boolean; idle: number };
 
@@ -33,7 +34,7 @@ export function vaultPanel(popup: boolean) {
   document.querySelector("main")!.append(panel);
   let generation = 0;
   function failed() {
-    notice.textContent = "Не удалось выполнить операцию. Проверьте пароль, ключ, файл или установку UMB Native.";
+    notice.textContent = t("vault.error");
   }
 
   async function render() {
@@ -46,10 +47,11 @@ export function vaultPanel(popup: boolean) {
     const state = await request({ action: "status" });
     const { captureFailed } = await chrome.storage.session.get("captureFailed");
     if (version !== generation) return;
-    if (captureFailed) notice.textContent = "Последний снимок не сохранён.";
+    if (captureFailed) notice.textContent = t("vault.captureFailed");
     const none = state.mode === "none";
     const windows = state.mode === "windows";
-    heading.textContent = "Хранилище · " + (none ? "не настроено" : state.unlocked ? "открыто" : "закрыто");
+    heading.textContent = t("vault.title") + " · " +
+      (none ? t("vault.none") : state.unlocked ? t("vault.open") : t("vault.closed"));
     function hint(text: string) {
       const p = document.createElement("p");
       p.textContent = text;
@@ -89,69 +91,67 @@ export function vaultPanel(popup: boolean) {
         finally { b.disabled = false; }
       };
     }
-    if (state.unlocked) button("lock", "Заблокировать");
+    if (state.unlocked) button("lock", t("vault.lock"));
     if (popup) {
-      if (!state.unlocked) hint("Откройте настройки для доступа к сеансам.");
+      if (!state.unlocked) hint(t("vault.popup.unlockHint"));
       return;
     }
     if (none) {
-      hint("После настройки сохраняются адреса HTTP(S), включая запросы и фрагменты. Пять последних снимков и один защищённый. Приватные окна пропускаются.");
+      hint(t("vault.setup.hint"));
       const mode = document.createElement("select");
       mode.id = "vault-mode";
-      mode.setAttribute("aria-label", "Способ защиты");
-      mode.add(new Option("Мастер-пароль", "password"));
-      mode.add(new Option("Windows · нужен UMB Native", "windows"));
+      mode.setAttribute("aria-label", t("vault.mode.label"));
+      mode.add(new Option(t("vault.mode.password"), "password"));
+      mode.add(new Option(t("vault.mode.windows"), "windows"));
       controls.append(mode);
-      const password = field("password", "Мастер-пароль · от 12 символов");
+      const password = field("password", t("vault.password.label"));
       mode.onchange = () => { password.disabled = mode.value === "windows"; };
       const recovery = encode(random());
-      hint("Сохраните ключ восстановления отдельно. Он понадобится при потере пароля или доступа к Windows.");
+      hint(t("vault.recovery.hint"));
       const code = document.createElement("strong");
       code.id = "vault-key";
       code.textContent = recovery;
       controls.append(code);
-      const saved = field("saved", "Ключ сохранён", "checkbox");
+      const saved = field("saved", t("vault.saved.label"), "checkbox");
       async function credentials() {
         if (!saved.checked) {
-          notice.textContent = "Сначала сохраните ключ восстановления и отметьте это.";
+          notice.textContent = t("vault.recovery.confirm");
           throw Error("Key not confirmed");
         }
         if (mode.value === "windows" &&
           !await chrome.permissions.request({ permissions: ["nativeMessaging"] })) throw Error("Permission denied");
         return { mode: mode.value, password: password.value, recovery };
       }
-      button("setup", "Включить сохранение", credentials);
-      hint("Или восстановите копию с выбранным выше способом защиты.");
-      const file = field("file", "Копия .umb", "file");
-      const backup = field("backup", "Пароль копии");
-      button("import", "Восстановить копию", async () => {
+      button("setup", t("vault.setup"), credentials);
+      hint(t("vault.restore.hint"));
+      const file = field("file", t("vault.file.label"), "file");
+      const backup = field("backup", t("vault.backupPassword.label"));
+      button("import", t("vault.import"), async () => {
         const selected = file.files?.[0];
         if (!selected || selected.size > 32000000) throw Error("Invalid file");
         return { ...await credentials(), file: await selected.text(), backup: backup.value };
       });
     } else if (!state.unlocked) {
-      hint("Личный словарь закрыт. Обучение приостановлено.");
-      hint("Запись зашифрованных снимков продолжается. Автовыгрузка приостановлена.");
-      const password = field("password", windows ? "Новый мастер-пароль для восстановления" :
-        "Мастер-пароль или новый при восстановлении");
-      button("unlock", windows ? "Открыть через Windows" : "Разблокировать", async () => {
+      hint(t("vault.locked.dictionary"));
+      hint(t("vault.locked.capture"));
+      const password = field("password", windows ? t("vault.password.recover") : t("vault.password.unlockOrRecover"));
+      button("unlock", windows ? t("vault.unlock.windows") : t("vault.unlock"), async () => {
         if (windows && !await chrome.permissions.request({ permissions: ["nativeMessaging"] })) {
           throw Error("Permission denied");
         }
         return { password: password.value };
       });
-      const recovery = field("recovery", "Ключ восстановления");
-      button("recover", "Установить новый мастер-пароль", () =>
+      const recovery = field("recovery", t("vault.recovery.label"));
+      button("recover", t("vault.recover"), () =>
         ({ recovery: recovery.value.trim(), password: password.value }));
     } else {
-      hint("Блокировка при выходе из Chrome и блокировке компьютера. " +
-        (windows ? "Windows автоматически откроет хранилище при следующем запуске." : ""));
-      const idle = field("seconds", "Простой в секундах · 0 выключает, минимум 15", "number");
+      hint(t("vault.autoLock") + (windows ? " " + t("vault.windowsAuto") : ""));
+      const idle = field("seconds", t("vault.idle.label"), "number");
       idle.value = String(state.idle);
-      button("idle", "Сохранить таймер", () => ({ idle: idle.valueAsNumber }));
-      const backup = field("backup", "Отдельный пароль копии · от 12 символов");
-      hint("В копию входят сеансы и личный словарь, включая кандидатов и режим обучения.");
-      button("export", "Скачать зашифрованную копию", () => ({ backup: backup.value }));
+      button("idle", t("vault.idle.save"), () => ({ idle: idle.valueAsNumber }));
+      const backup = field("backup", t("vault.backup.separate"));
+      hint(t("vault.backup.contents"));
+      button("export", t("vault.export"), () => ({ backup: backup.value }));
       models.append(document.querySelector<HTMLTemplateElement>("#model-settings")!.content.cloneNode(true));
       modelSettings(models);
       sessionPanel(sessions);
@@ -160,16 +160,16 @@ export function vaultPanel(popup: boolean) {
   }
   chrome.storage.session.onChanged.addListener(changes => {
     if (changes.vaultRoot) void render().catch(failed);
-    if (changes.captureFailed?.newValue) notice.textContent = "Последний снимок не сохранён.";
+    if (changes.captureFailed?.newValue) notice.textContent = t("vault.captureFailed");
   });
   void render().catch(failed);
 }
 
 async function dictionaryPanel(panel: HTMLElement, current: () => boolean) {
   const title = document.createElement("h2");
-  title.textContent = "Личный словарь";
+  title.textContent = t("dictionary.title");
   const hint = document.createElement("p");
-  hint.textContent = "Обучение сохраняет неизвестные слова из обычных полей на всех сайтах в зашифрованном хранилище. В авторежиме слово добавится после двух отмен замены. Исключения действуют и при выключенном обучении.";
+  hint.textContent = t("dictionary.hint");
   const status = document.createElement("p");
   status.role = "status";
   const controls = document.createElement("div");
@@ -192,34 +192,35 @@ async function dictionaryPanel(panel: HTMLElement, current: () => boolean) {
       const label = document.createElement("label");
       const mode = document.createElement("select");
       mode.id = "learning";
-      mode.add(new Option("Выключено", "off"));
-      mode.add(new Option("С подтверждением", "confirm"));
-      mode.add(new Option("Автоматически", "auto"));
+      mode.add(new Option(t("dictionary.mode.off"), "off"));
+      mode.add(new Option(t("dictionary.mode.confirm"), "confirm"));
+      mode.add(new Option(t("dictionary.mode.auto"), "auto"));
       mode.dataset.saved = mode.value = data.mode;
       mode.onchange = () => void run({ op: "mode", learning: mode.value as Dictionary["mode"] });
-      label.append("Обучение ", mode);
+      label.append(t("dictionary.learning") + " ", mode);
       const word = document.createElement("input");
       word.id = "new-word";
       word.autocomplete = "off";
       word.spellcheck = false;
-      word.setAttribute("aria-label", "Новое исключение");
-      word.placeholder = "4–32 буквы, с учётом регистра";
+      word.setAttribute("aria-label", t("dictionary.newException"));
+      word.placeholder = t("dictionary.word.placeholder");
       const entries = document.createElement("ul");
       for (const e of data.entries.slice().reverse()) {
         const row = document.createElement("li");
-        row.append(e.word + (e.accepted ? " · исключение" : " · кандидат") +
-          " · вводов " + e.seen + " · отмен " + e.reversals + " · оценка " + e.score.toFixed(1));
-        if (!e.accepted) row.append(button("Подтвердить", () => ({ op: "add", word: e.word })));
-        row.append(button("Удалить", () => ({ op: "remove", word: e.word })));
+        row.append(e.word + " · " + t(e.accepted ? "dictionary.accepted" : "dictionary.candidate") +
+          " · " + t("dictionary.seen") + " " + e.seen + " · " + t("dictionary.reversals") + " " +
+          e.reversals + " · " + t("dictionary.score") + " " + e.score.toFixed(1));
+        if (!e.accepted) row.append(button(t("dictionary.confirm"), () => ({ op: "add", word: e.word })));
+        row.append(button(t("dictionary.remove"), () => ({ op: "remove", word: e.word })));
         entries.append(row);
       }
-      controls.replaceChildren(label, word, button("Добавить", () => ({ op: "add", word: word.value.trim() })),
-        button("Обновить", () => ({ op: "list" })), entries);
-      if (data.entries.length === 512) status.textContent = "Достигнут лимит. Новые слова вытесняют старых кандидатов.";
+      controls.replaceChildren(label, word, button(t("dictionary.add"), () => ({ op: "add", word: word.value.trim() })),
+        button(t("dictionary.refresh"), () => ({ op: "list" })), entries);
+      if (data.entries.length === 512) status.textContent = t("dictionary.limit");
     } catch {
       const mode = controls.querySelector("select");
       if (mode) mode.value = mode.dataset.saved ?? "off";
-      status.textContent = "Не удалось обновить словарь. Проверьте доступ, лимит и слово (4–32 буквы одного алфавита, заглавная только первая).";
+      status.textContent = t("dictionary.error");
     } finally {
       controls.inert = false;
       busy = false;
