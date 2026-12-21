@@ -26,6 +26,10 @@ function isNetworkProvider(kind: string): kind is NetworkProvider {
 function validModelId(kind: NetworkProvider, model: string): boolean {
   if (model.length === 0 || model.length > MAX_MODEL_ID || !model.isWellFormed()) return false;
 
+  // Compatible gateways such as Polza read the upstream pin in the JSON
+  // model field. Strip it only for validation, never from the wire value.
+  if (kind === "openai") model = model.replace(/@provider=[A-Za-z0-9][A-Za-z0-9._-]*$/, "");
+
   // OpenAI-compatible and local registries commonly use a namespace/model form.
   // The other fixed API paths take a single model name.
   const expression = kind === "openai" || kind === "ollama" || kind === "llama"

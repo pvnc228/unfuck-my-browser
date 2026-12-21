@@ -201,6 +201,19 @@
     if (!draft || draft.value !== bound.draft || !caretAtEnd(bound.host, draft.value)) return false;
     return sameContext(bound.context, captureContext(bound.host, bound.kind));
   }
+  // Normalize once so the ghost, maxlength check and insertion agree.
+  async function completionSuffix(draft: string, result: string) {
+    if (result.length > 512) return result;
+    const left = /[\p{Script=Latin}\p{Script=Cyrillic}\p{M}]+$/u.exec(draft.slice(-33))?.[0];
+    const right = /^[\p{Script=Latin}\p{Script=Cyrillic}][\p{L}\p{M}]*/u.exec(result)?.[0];
+    if (!left || !right) return result;
+    const word = (left + right).normalize("NFC");
+    if (word.length <= 32) {
+      const known = await chrome.runtime.sendMessage({ type: "correct", word, knownOnly: true }).catch(() => false);
+      if (known === true) return result;
+    }
+    return " " + result;
+  }
   function showInline(bound: Bound, result: string) {
     if (pending || !boundCurrent(bound, true) || !result.trim() || result.length > 512) return false;
     removeInline();
@@ -212,11 +225,13 @@
   function watchManual(active: Manual) {
     try {
       const port = active.port = chrome.runtime.connect({ name: "completion" });
-      port.onMessage.addListener(message => {
+      port.onMessage.addListener(async message => {
         if (manual !== active) return;
         if (message?.cancel || message?.error || typeof message?.result !== "string") return stopManual();
         if (!boundCurrent(active, false) || !message.result.trim() || message.result.length > 512) return stopManual();
-        const result = active.result = message.result;
+        const result = await completionSuffix(active.draft, message.result);
+        if (manual !== active) return;
+        active.result = result;
         if (!active.suspended && document.hasFocus()) {
           if (!showInline(active, result)) stopManual();
         }
@@ -485,7 +500,9 @@
             return;
           }
           if (typeof message.result === "string") {
-            if (!active.bound || !showInline(active.bound, message.result)) stopAuto(active);
+            if (!active.bound || !boundCurrent(active.bound, true)) return stopAuto(active);
+            const suffix = await completionSuffix(active.bound.draft, message.result);
+            if (automatic === active && !showInline(active.bound, suffix)) stopAuto(active);
             return;
           }
           if (stage === "admission") {
@@ -536,7 +553,8 @@
             const bound = active.bound;
             try { session.destroy(); } catch { /* The prompt may already have ended the session. */ }
             active.session = undefined;
-            if (!showInline(bound, result)) stopAuto(active);
+            const suffix = await completionSuffix(bound.draft, result);
+            if (automatic === active && !showInline(bound, suffix)) stopAuto(active);
           } catch { stopAuto(active); }
         });
         port.postMessage({ action: shortcut ? "shortcut" : "auto", interval: active.interval, ignored });

@@ -54,6 +54,23 @@ test("endpoints have fixed provider paths and narrowly validated bases", () => {
     /invalid provider configuration/);
 });
 
+test("upstream pins stay in the compatible model field only", async t => {
+  const base = "https://polza.ai/api/v1";
+  const model = "deepseek/deepseek-v4.1-flash-1214@provider=deepseek";
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(String(url), base + "/chat/completions");
+    assert.equal(JSON.parse(init.body).model, model);
+    return jsonResponse({ choices: [{ message: { content: "ok" } }] });
+  });
+  assert.equal(await generate(provider("openai", model, base), "test", new AbortController().signal), "ok");
+  for (const suffix of ["", "a/b", "a?b", "a&other=x", "a@provider=b", "a b", "a#b", "a\n", "a".repeat(128)]) {
+    assert.throws(() => endpoint(provider("openai", "vendor/model@provider=" + suffix, base)));
+  }
+  for (const kind of ["ollama", "llama", "gemini", "anthropic"]) {
+    assert.throws(() => endpoint(provider(kind, "model@provider=abc", kind === "ollama" || kind === "llama" ? "http://127.0.0.1:8080" : "")));
+  }
+});
+
 test("all provider contracts use exact requests and parse their response envelopes", async t => {
   const entries = [
     {

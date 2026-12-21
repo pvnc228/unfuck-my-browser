@@ -39,7 +39,7 @@ async def manual(root, pw):
             cancelled.set()
             return
         writer.write(
-            b'HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{"message":{"content":" world"}}'
+            b'HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n{"message":{"content":"world"}}'
         )
         await writer.drain()
         writer.close()
@@ -466,6 +466,10 @@ Object.defineProperty(globalThis, "LanguageModel", {value: {
       data.late = "yes";
       return " obsolete";
     }
+    if (text.endsWith("inter")) return "esting.";
+    if (text.endsWith("202")) return "6";
+    if (text.endsWith("Добрый")) return "день";
+    if (text.endsWith("Hello")) return ", friend";
     return " next";
   }}; }
 }});
@@ -549,6 +553,18 @@ Object.defineProperty(globalThis, "LanguageModel", {value: {
         await page.keyboard.press("Tab")
         assert await field.input_value() == "changed"
         await configure("fixed")
+        for draft, expected in [
+            ("Добрый", "Добрый день"),
+            ("Hello", "Hello, friend"),
+            ("inter", "interesting."),
+            ("202", "2026"),
+        ]:
+            await type_text(draft)
+            await tip.wait_for()
+            await page.keyboard.press("Tab")
+            assert await field.input_value() == expected
+            await page.keyboard.press("Control+z")
+            assert await field.input_value() == draft
         await type_text("caret")
         await tip.wait_for()
         await field.evaluate("e => e.setSelectionRange(1,1)")

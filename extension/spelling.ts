@@ -47,9 +47,14 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   }
   if (sender.id !== chrome.runtime.id || !sender.tab || sender.tab.incognito ||
       sender.frameId !== 0 || !/^https?:/.test(sender.url ?? "") ||
-      typeof word !== "string" || !/^\p{L}{4,32}$/u.test(word)) {
+      typeof word !== "string" || !(message.knownOnly === true ? /^\p{L}{2,32}$/u : /^\p{L}{4,32}$/u).test(word)) {
     reply(null);
     return false;
+  }
+  if (message.knownOnly === true) {
+    const pending = dictionary();
+    pending.then(lex => reply(loading === pending && lex.known(word))).catch(() => reply(false));
+    return true;
   }
   const id = sender.documentId;
   if (message.proof !== undefined) {
