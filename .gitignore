@@ -4,3 +4,11 @@
 /node_modules/
 /extension/generated/
 __pycache__/
+
+# Local project notes and drafts
+/AGENTS.md
+/JOURNAL.md
+/ROADMAP.md
+/plans/
+/docs/research/
+/docs/mockups/

@@ -1,0 +1,53 @@
+# Unfuck My Browser
+
+*You already have a browser. Let's unfuck it.*
+
+UMB is a free, open-source Chrome extension for people who type faster than they spell and keep 80 tabs open just in case.
+
+**[Download the extension · 0.12.0 Open Beta](https://github.com/pvnc228/unfuck-my-browser/releases/download/v0.12.0-open-beta/umb-0.12.0-extension.zip)** · [All downloads](https://github.com/pvnc228/unfuck-my-browser/releases) · [Privacy](docs/privacy.md)
+
+Works offline in Chrome on Windows x64. No UMB account required. The Windows companion and AI features are optional.
+
+## Project status
+
+**UMB is at the MVP stage.** Version 0.12.0 is an open beta available only on GitHub. We're testing how tab management and typing assistance fit into everyday browsing. The interface is still basic. We plan to refine the design and add features as we learn what works. [Tell us what got in your way](https://github.com/pvnc228/unfuck-my-browser/issues).
+
+## Get started
+
+1. Extract the extension ZIP into a folder you can leave in place.
+2. Open `chrome://extensions`, enable **Developer mode** and click **Load unpacked**.
+3. Choose the folder containing `manifest.json`. Pin UMB and open **Settings**.
+
+Try the Open Beta in a separate Chrome profile first. In **Quick start**, type `ghbdtn` with the English keyboard layout. When `привет` appears, press **Tab**. You can also type `Hello` and accept `Hello world`. Both examples run locally.
+
+## What it does
+
+**Keeps tabs out of the way.** UMB warns about duplicate tabs across windows. After 30 minutes of inactivity, it can unload a tab while keeping it in the tab strip. Click the tab to reload it. Exempt a tab or site from the popup. Exceptions last until you restart Chrome or reload UMB.
+
+**Helps you pick up where you left off.** Set up a vault to save windows, URLs and pinned tabs. After a crash, review what Chrome already restored before opening missing tabs. Snapshots cannot bring back unsent form text.
+
+**Catches typing mistakes.** Get suggestions after a space, switch to automatic correction or turn it off. Press **Tab** to accept, **Esc** to dismiss and **Ctrl+Z** to undo a replacement. Choose English, Russian, German, French, Spanish or Italian dictionaries independently of the interface language. Keyboard layout correction works between English and Russian.
+
+**Offers optional completions.** Use Chrome’s built-in model where available, a local server or a cloud provider. Choose which sites are allowed, set spending limits and review the prompt before sending it to an external model. Providers may charge for requests.
+
+![UMB settings with the offline demo, six dictionaries and idle timer](docs/store-options.png)
+
+## Your data
+
+UMB runs on HTTP and HTTPS pages to check for edits and offer typing help. AI starts off. Sensitive-field detection and masking can miss secrets, so check the preview before sending anything. [Read the privacy notice](docs/privacy.md).
+
+Protect sessions and personal words with a master password, or install the [optional Windows companion](docs/install.md#optional-windows-storage). Keep your recovery key separately. Export an encrypted backup before updating or removing UMB. A settings export contains preferences only.
+
+## Tech stack
+
+- **TypeScript, HTML and CSS** power the Chrome Manifest V3 extension. Content scripts handle typing, and a background service worker manages tabs and sessions.
+- **Rust and WebAssembly** run the shared logic inside Chrome. The extension calls Rust through wasm-bindgen and uses Spellbook for local spelling checks.
+- **Rust on Windows** powers the optional Native Messaging host. It uses Windows DPAPI to protect vault keys.
+
+## Updates and source
+
+Open Beta builds are unsigned and distributed through GitHub Releases. To update, replace the files in the same folder, click **Reload** in `chrome://extensions` and refresh open pages.
+
+[Installation and checksums](docs/install.md) · [Build from source](docs/install.md#build-from-source) · [Report a bug](https://github.com/pvnc228/unfuck-my-browser/issues)
+
+Copyright © 2026 pvnc228. UMB is licensed under [GPL-3.0-or-later](LICENSE). [Third-party notices](NOTICE.txt).

@@ -81,5 +81,5 @@ jobs:
           sha256sum "${files[@]}" | sort > actual
           sort SHA256SUMS.txt | diff - actual
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq .object.sha)" = "$GITHUB_SHA"
-          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --latest \
             --title "Unfuck My Browser $v — Open Beta" --notes-file release.md "${files[@]}" SHA256SUMS.txt
