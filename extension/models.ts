@@ -1,3 +1,4 @@
+import { siteRules, presets } from "./presets.js";
 import { setLanguage, t } from "./messages.js";
 import init, { admits, mask, completion, pause } from "./generated/umb_wasm.js";
 import { endpoint, generate, type Provider } from "./providers.js";
@@ -7,7 +8,7 @@ import { check, modelAccess, serialize } from "./vault.js";
 import { admit, currentLedger, validateLimits, type Ledger, type Limits } from "./budget.js";
 
 export type Config = Provider & Limits & { mode: string; sites: string; trigger?: string; apiAuto?: boolean;
-  context?: string; rules?: string; domains?: string };
+  context?: string; rules?: string; domains?: string; presets?: string; disablePresets?: boolean };
 const offline: Config = { mode: "off", sites: "", kind: "openai", base: "https://api.openai.com/v1", key: "", model: "" };
 
 function validate(c: Config) {
@@ -15,9 +16,18 @@ function validate(c: Config) {
   if (![c.mode, c.sites, c.kind, c.base, c.key, c.model].every(v => typeof v === "string") ||
       !["off", "allow", "deny"].includes(c.mode) || c.sites.length > 8192) throw Error();
   if (!["manual", "fixed", "adaptive"].includes(c.trigger ?? "manual") ||
-      !["draft", "chat", "page"].includes(c.context ?? "draft") ||
+      !["draft", "chat", "page", "site"].includes(c.context ?? "draft") ||
       typeof (c.rules ?? "") !== "string" || (c.rules?.length ?? 0) > 1024 ||
       typeof (c.domains ?? "") !== "string" || (c.domains?.length ?? 0) > 8192) throw Error();
+  if (c.disablePresets !== undefined && typeof c.disablePresets !== "boolean") throw Error();
+  if (c.presets !== undefined) {
+    if (typeof c.presets !== "string" || c.presets.length > 8192) throw Error();
+    const hosts = new Set(presets.split("\n").map(line => line.split(" ")[0]));
+    for (const line of c.presets.split("\n").filter(line => line.trim())) {
+      const match = /^(\S+) (.+)$/u.exec(line);
+      if (!match || !hosts.delete(match[1])) throw Error();
+    }
+  }
   function normalize(host: string) {
     if (/[/\\@?#:%]/.test(host)) throw Error();
     const url = new URL("https://" + host);
@@ -103,7 +113,8 @@ function promptFor(config: Config, host: string, draft: { text: string; context:
   if (typeof draft.text !== "string" || draft.text.length > 4096 || !draft.text.isWellFormed() ||
       typeof draft.context !== "string" || draft.context.length > 2048 || !draft.context.isWellFormed() ||
       (draft.context && (!config.context || config.context === "draft"))) throw Error();
-  const prompt = completion(host, config.rules ?? "", config.domains ?? "", draft.context, draft.text);
+  const rules = siteRules(host, config.domains, config.disablePresets ? "" : config.presets);
+  const prompt = completion(host, config.rules ?? "", rules, draft.context, draft.text);
   if (!prompt || (config.key && prompt.includes(config.key))) throw Error();
   return prompt;
 }

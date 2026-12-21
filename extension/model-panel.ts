@@ -1,3 +1,4 @@
+import { presets } from "./presets.js";
 import { endpoint, routerBase, routerPrices } from "./providers.js";
 import type { Config } from "./models.js";
 import { t } from "./messages.js";
@@ -22,6 +23,11 @@ export function modelSettings(panel: HTMLElement) {
     if (event.target !== auto) auto.checked = false;
     updateAuto();
   });
+  control("reset-presets").onclick = () => {
+    control("presets").value = presets;
+    control("disable-presets").checked = false;
+    auto.checked = false;
+  };
   let previous: Config;
   const fields = ["minute", "daily", "budget", "inputRate", "cacheRate", "outputRate", "ceiling"] as const;
   const scale = (name: string) => ["budget", "inputRate", "cacheRate", "outputRate"].includes(name) ? 1e6 : 1;
@@ -97,6 +103,8 @@ export function modelSettings(panel: HTMLElement) {
         [selected("trigger"), previous.kind === "builtin" ? "Chrome" : endpoint(previous).href,
           previous.model, selected("mode"), previous.sites].join(" · ");
       control("context").value = previous.context ?? "draft";
+      control("presets").value = previous.presets ?? presets;
+      control("disable-presets").checked = previous.disablePresets === true;
       control("rules").value = previous.rules ?? "";
       control("domains").value = previous.domains ?? "";
       key.placeholder = msg.hasKey ? t("models.keySaved") : "";
@@ -111,6 +119,7 @@ export function modelSettings(panel: HTMLElement) {
     if (mode.value === "deny" && !confirm(t("models.allowConfirm"))) return;
     const config: Config = { kind: kind.value, mode: mode.value, model: model.value.trim(), key: key.value.trim(),
       trigger: trigger.value, apiAuto: auto.checked, context: control("context").value,
+      presets: control("presets").value, disablePresets: control("disable-presets").checked,
       rules: control("rules").value, domains: control("domains").value,
       sites: sites.value, base: base.value.trim() };
     button.disabled = true;

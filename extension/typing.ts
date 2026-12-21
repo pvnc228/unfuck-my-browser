@@ -3,7 +3,7 @@
 
   type Field = HTMLInputElement | HTMLTextAreaElement;
   type Edit = { host: HTMLElement; node: Field | Text; start: number; end: number; snapshot: string; proof?: string; boundary?: boolean };
-  type ContextKind = "draft" | "chat" | "page";
+  type ContextKind = "draft" | "chat" | "page" | "site";
   type ContextCapture = { kind: ContextKind; text: string; scope?: Element; log?: Element; nodes: Element[]; heading?: Element };
   type Bound = { field: string; host: HTMLElement; draft: string; url: string; revision: number; kind: ContextKind; context: ContextCapture };
   type Manual = Bound & { port?: chrome.runtime.Port; suspended: boolean; result?: string };
@@ -112,6 +112,7 @@
     return [...crypto.getRandomValues(new Uint32Array(4))].map(value => value.toString(16).padStart(8, "0")).join("");
   }
   function readDraft(host: HTMLElement) {
+    if (siteEditor(host) === null) return;
     if (host instanceof HTMLInputElement || host instanceof HTMLTextAreaElement) {
       if (host.value.length > 4096) return;
       return { node: host as Field, value: host.value };
@@ -136,16 +137,18 @@
     }
     return true;
   }
-  function plainText(node: Node): string | undefined {
+  function plainText(node: Node, title?: Element): string | undefined {
     if (node instanceof Text) return node.data;
     if (!(node instanceof HTMLElement) || !visible(node) || node.isContentEditable ||
         node.matches("input,textarea,select,button,iframe,object,embed,[role=textbox],[role=combobox],[aria-live=off]")) return;
     if (blockedField.test(metadata(node)) || blockedPage.test(metadata(node))) return;
     if (node.tagName === "BR") return "\n";
-    if (node.tagName.includes("-") || ["SCRIPT", "STYLE", "SVG", "CANVAS", "VIDEO", "AUDIO"].includes(node.tagName)) return;
+    if (node.tagName.includes("-") && !(title && node.parentElement === title &&
+        node.tagName === "YT-FORMATTED-STRING" && !node.shadowRoot)) return;
+    if (["SCRIPT", "STYLE", "SVG", "CANVAS", "VIDEO", "AUDIO"].includes(node.tagName)) return;
     let value = "";
     for (const child of node.childNodes) {
-      const part = plainText(child);
+      const part = plainText(child, title);
       if (part === undefined) return;
       value += part;
     }
@@ -160,7 +163,64 @@
     }
     return false;
   }
+  function siteEditor(host: HTMLElement): Element | null | undefined {
+    switch (location.hostname) {
+      case "www.youtube.com":
+        return location.pathname === "/watch" && host.matches("ytd-commentbox #contenteditable-root[contenteditable]")
+          ? host.closest("ytd-watch-flexy") : null;
+      case "web.telegram.org":
+        return host.matches(".input-message-input[contenteditable],#editable-message-text[contenteditable]")
+          ? host.closest(".chat-input,.Composer") : null;
+      case "www.reddit.com":
+        return host.matches('textarea[name=comment],shreddit-composer [contenteditable][role=textbox]')
+          ? host.closest("shreddit-comment") : null;
+      case "github.com":
+        return /^\/[^/]+\/[^/]+\/(issues|discussions|pull)\/\d+\/?$/.test(location.pathname) &&
+          host.matches('form textarea[name="comment[body]"],form textarea[name="discussion_comment[body]"],form textarea#new_comment_field')
+          ? host.closest("main") : null;
+      case "mail.google.com":
+        return host.matches('[role=textbox][g_editable=true][contenteditable]') ? host.closest('[role=dialog],.M9') : null;
+    }
+  }
+
+  function siteContext(scope: Element, kind: ContextKind): ContextCapture {
+    const empty: ContextCapture = { kind, scope, nodes: [], text: "" };
+    if (kind !== "site" || !visible(scope)) return empty;
+    const sources: [string, string][] = [];
+    switch (location.hostname) {
+      case "www.youtube.com":
+        sources.push(["Video", "ytd-watch-metadata h1"],
+          ["Channel", "ytd-watch-metadata #channel-name a"]);
+        break;
+      case "web.telegram.org":
+        sources.push(["Reply", ".reply .reply-subtitle,.EmbeddedMessage .message-text"]);
+        break;
+      case "www.reddit.com":
+        sources.push(["Parent", ':scope > [slot="comment"]']);
+        break;
+      case "github.com":
+        sources.push(["Thread", "h1 .js-issue-title,h1 bdi.markdown-title,h1[data-testid=issue-title]"]);
+        break;
+    }
+    const parts: string[] = [];
+    const nodes: Element[] = [];
+    for (const [label, selector] of sources) {
+      const matches = scope.querySelectorAll(selector);
+      const node = matches[0];
+      if (matches.length !== 1 || !safeAncestors(node, scope) ||
+          (location.hostname === "web.telegram.org" && node.closest(".chat-input,.Composer") !== scope)) return empty;
+      const text = plainText(node, label === "Video" ? node : undefined)?.replace(/\s+/g, " ").trim();
+      if (!text || blockedPage.test(text)) return empty;
+      parts.push(label + ": " + text);
+      nodes.push(node);
+    }
+    return { kind, scope, nodes, text: parts.join(" | ").slice(0, 2048).toWellFormed() };
+  }
+
   function captureContext(host: HTMLElement, kind: ContextKind): ContextCapture {
+    const site = siteEditor(host);
+    if (site) return siteContext(site, kind);
+    if (kind === "site" || site === null) return { kind, nodes: [], text: "" };
     const scope = host.closest("section,form") ?? undefined;
     const empty = (): ContextCapture => ({ kind, text: "", scope, nodes: [] });
     if (kind === "draft" || !scope) return empty();
@@ -192,7 +252,7 @@
       a.nodes.length === b.nodes.length && a.nodes.every((node, index) => node === b.nodes[index]);
   }
   function contextKind(value: unknown): ContextKind | undefined {
-    return value === "draft" || value === "chat" || value === "page" ? value : undefined;
+    return value === "draft" || value === "chat" || value === "page" || value === "site" ? value : undefined;
   }
   function boundCurrent(bound: Bound, requireFocus: boolean) {
     if (revision !== bound.revision || location.href !== bound.url || document.activeElement !== bound.host ||

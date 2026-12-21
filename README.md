@@ -38,6 +38,14 @@ The 0.12.0 download still uses the popup for API requests. In a build from this 
 
 For automatic API requests, choose **Only listed sites**, enter exact hostnames, select **After 800 ms** or **Adaptive**, check the automatic sending option and confirm when saving. Each pause may cost money. Review the context and limits first. Masked prompts still wait for confirmation. Changes to model settings clear the checkbox. Save **Manual** to stop automatic requests.
 
+### Site presets in the development build
+
+Open **Site presets** in model settings to edit a line, remove it, disable all presets or restore the defaults. Save your changes. Your own rule for the exact hostname takes priority. Global rules still apply. Presets describe the writing task and do not grant permission to send page text.
+
+Choose **Site context** separately to include a video title and channel on `www.youtube.com`, the reply preview in the active composer on `web.telegram.org`, the parent comment on `www.reddit.com` or the discussion title on `github.com`. On `mail.google.com` the email preset uses only your draft. On these five hosts the older context options also use only the draft. On other hosts **Site context** uses only the draft.
+
+Support is experimental. UMB looks for specific comment, reply and compose fields. It skips unrecognized fields and rich editors with multiple text nodes. Missing or ambiguous context falls back to the draft. Signed-in editors were tested with simulated pages. Check the manual preview before enabling automatic requests.
+
 ![UMB settings with the offline demo, six dictionaries and idle timer](docs/store-options.png)
 
 ## Your data

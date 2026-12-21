@@ -84,8 +84,15 @@
           <option value="draft">Только текст поля</option>
           <option value="chat">Также до трёх последних сообщений</option>
           <option value="page">Также сообщения и заголовок раздела</option>
+          <option value="site">Контекст сайта · видео и канал, ответ или тема обсуждения</option>
         </select>
       </label>
+      <details>
+        <summary>Подсказки для сайтов</summary>
+        <label><input type="checkbox" id="ai-disable-presets"> Отключить подсказки для сайтов</label>
+        <label>Правила сайта ниже имеют приоритет<textarea id="ai-presets" rows="10" maxlength="8192"></textarea></label>
+        <button type="button" id="ai-reset-presets">Восстановить подсказки</button>
+      </details>
       <label>Общие правила<textarea id="ai-rules" maxlength="1024"></textarea></label>
       <label>Правила сайтов · по одной строке на точный адрес без пути
         <textarea id="ai-domains" maxlength="8192" placeholder="example.org Используй деловой стиль"></textarea>
