@@ -1,6 +1,6 @@
 # UMB privacy notice
 
-20 December 2026 · Windows Chrome 0.12.0 Open Beta · pvnc228
+21 December 2026 · Windows Chrome 0.12.0 Open Beta and development builds · pvnc228
 
 UMB runs in your browser. There is no UMB account, analytics service or project server. No data is sold or used for advertising.
 
@@ -12,7 +12,8 @@ Chrome stores preferences locally. Temporary state includes tab exceptions and t
 
 ## Optional transfers
 
-- With a model enabled for a site, UMB can read the draft, selected chat or page context and applicable writing rules. Built-in Chrome inference can run automatically. Chrome manages model availability and downloads. External requests use a preview and confirmation. Inspect the preview before sending. The selected endpoint receives the prompt, model parameters and applicable API credentials. This can be OpenAI, Anthropic, Google Gemini, OpenRouter, another configured HTTPS service or Ollama or llama.cpp on localhost. A router or local server may forward data. Each operator controls its own retention and billing. The OpenRouter price lookup contacts its public model catalog separately. Network services can see connection metadata including your IP address.
+- With a model enabled for a site, UMB can read the draft, selected chat or page context and applicable writing rules. Built-in Chrome inference can run automatically. Chrome manages model availability and downloads. In 0.12.0, external requests require popup confirmation. Development builds also offer an editor preview. Inspect the destination and prompt before confirming. The selected endpoint receives the prompt, model parameters and applicable API credentials. This can be OpenAI, Anthropic, Google Gemini, OpenRouter, another configured HTTPS service or Ollama or llama.cpp on localhost. A router or local server may forward data. Each operator controls its own retention and billing. The OpenRouter price lookup contacts its public model catalog separately. Network services can see connection metadata including your IP address.
+- In development builds, automatic API requests are off by default, including after upgrading from 0.12.0. If you opt in, pauses in typing on listed hosts can send unfinished text, selected context and rules without a preview. This includes local API servers. Exact hostnames cover all paths and ports on that host. Masked prompts still require confirmation. Detection can miss secrets. Use manual mode for sensitive work. Saving changes to model settings requires renewed consent to keep automatic requests enabled. Save Manual or lock the vault to stop them. An interrupted request can still incur charges and retain a budget reservation.
 - Chrome Sync can transfer selected language, spelling, typing and tab preferences through Google under your browser account. This excludes credentials, session URLs and personal words. Settings JSON is readable. Encrypted backups include session and dictionary data. You control exported files.
 
 ## Control and removal

@@ -30,6 +30,14 @@ Try the Open Beta in a separate Chrome profile first. In **Quick start**, type `
 
 **Offers optional completions.** Use Chrome’s built-in model where available, a local server or a cloud provider. Choose which sites are allowed, set spending limits and review the prompt before sending it to an external model. Providers may charge for requests.
 
+### Editor completions in the development build
+
+The 0.12.0 download still uses the popup for API requests. In a build from this branch, unlock the vault, configure an API provider, allow the site and save. At the end of a draft, press **Ctrl+Shift+Space** to preview the destination and prompt. Use **PgDn** to reach the end of a long preview and **PgUp** to review it. Press **Ctrl+Shift+Space** again to send once. The popup remains available if a site uses the shortcut.
+
+**Tab** inserts the translucent suggestion, **Esc** dismisses it and **Ctrl+Z** undoes an insertion. Keep typing to cancel a pending suggestion. Cancellation cannot recall a request that has reached the provider.
+
+For automatic API requests, choose **Only listed sites**, enter exact hostnames, select **After 800 ms** or **Adaptive**, check the automatic sending option and confirm when saving. Each pause may cost money. Review the context and limits first. Masked prompts still wait for confirmation. Changes to model settings clear the checkbox. Save **Manual** to stop automatic requests.
+
 ![UMB settings with the offline demo, six dictionaries and idle timer](docs/store-options.png)
 
 ## Your data

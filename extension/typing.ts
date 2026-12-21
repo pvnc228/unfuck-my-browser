@@ -8,13 +8,14 @@
   type Bound = { field: string; host: HTMLElement; draft: string; url: string; revision: number; kind: ContextKind; context: ContextCapture };
   type Manual = Bound & { port?: chrome.runtime.Port; suspended: boolean; result?: string };
   type Auto = { field: string; host: HTMLElement; revision: number; url: string; inputAt: number; interval: number;
-    port?: chrome.runtime.Port; timer?: number; bound?: Bound; controller?: AbortController;
+    port?: chrome.runtime.Port; timer?: number; preview?: HTMLElement; pages?: HTMLElement; submitted?: boolean; bound?: Bound; controller?: AbortController;
     session?: { prompt(text: string): Promise<string>; destroy(): void } };
   type Inline = { bound: Bound; result: string; tip: HTMLElement };
   let mode = "off";
   let revision = 0;
   let composing = false;
   let pending: { edit: Edit; replacement: string; tip: HTMLElement } | undefined;
+  let unsupported: HTMLElement | undefined;
   let manual: Manual | undefined;
   let automatic: Auto | undefined;
   let inline: Inline | undefined;
@@ -35,6 +36,7 @@
     if (!active || active !== expected) return;
     automatic = undefined;
     if (active.timer !== undefined) clearTimeout(active.timer);
+    active.preview?.remove();
     active.controller?.abort();
     try { active.session?.destroy(); } catch { /* The session may already have ended. */ }
     active.port?.disconnect();
@@ -46,6 +48,8 @@
   }
   function cancel(resetTiming = false) {
     revision++;
+    unsupported?.remove();
+    unsupported = undefined;
     pending?.tip.remove();
     pending = undefined;
     removeInline();
@@ -198,11 +202,9 @@
     return sameContext(bound.context, captureContext(bound.host, bound.kind));
   }
   function showInline(bound: Bound, result: string) {
-    if (!boundCurrent(bound, true) || !result.trim() || result.length > 512) return false;
-    pending?.tip.remove();
-    pending = undefined;
+    if (pending || !boundCurrent(bound, true) || !result.trim() || result.length > 512) return false;
     removeInline();
-    const tip = makeTip(bound.host, result);
+    const tip = ghost(bound.host, bound.draft, result);
     tip.setAttribute("data-umb-completion-tip", "");
     inline = { bound, result, tip };
     return true;
@@ -275,7 +277,12 @@
   let lastField: WeakRef<HTMLElement> | undefined;
   let fieldId = "";
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
-    if (sender.id !== chrome.runtime.id || message?.type !== "draft") return;
+    if (sender.id !== chrome.runtime.id) return;
+    if (message?.type === "inlineCurrent") {
+      const bound = automatic?.bound;
+      return reply(!!bound && bound.field === message.field && boundCurrent(bound, true));
+    }
+    if (message?.type !== "draft") return;
     const host = document.activeElement;
     if (location.href !== message.url || !(host instanceof HTMLElement) || !allowed(host, true) ||
         (message.completion !== true && message.field &&
@@ -370,12 +377,71 @@
     return true;
   }
 
-  function makeTip(host: HTMLElement, value: string) {
+  // Native controls do not expose a caret rectangle. Measure a matching text
+  // run in a closed shadow tree, including wrapping, scroll and CSS zoom.
+  function ghost(host: HTMLElement, draft: string, result: string) {
+    const tip = document.createElement("div");
+    tip.style.cssText = "all:initial;position:fixed;pointer-events:none;z-index:2147483647;left:0;top:0;width:100px";
+    const shadow = tip.attachShadow({ mode: "closed" });
+    document.documentElement.append(tip);
+    const scale = tip.getBoundingClientRect().width / 100 || 1;
+    const rect = host.getBoundingClientRect();
+    const style = getComputedStyle(host);
+    const zoom = rect.width / host.offsetWidth || scale;
+    const run = document.createElement("div");
+    run.style.cssText = "all:initial;display:block;box-sizing:border-box;visibility:hidden";
+    for (const key of ["font", "line-height", "letter-spacing", "word-spacing", "text-transform", "text-indent",
+        "text-align", "direction", "white-space", "overflow-wrap", "word-break", "tab-size", "padding"])
+      run.style.setProperty(key, style.getPropertyValue(key));
+    run.style.width = host.clientWidth + "px";
+    if (host instanceof HTMLInputElement) run.style.whiteSpace = "pre";
+    const marker = document.createElement("span");
+    marker.textContent = "\u200b";
+    run.append(draft, marker);
+    shadow.append(run);
+    const pos = marker.getBoundingClientRect();
+    let x = rect.left + (host.clientLeft + pos.left / scale - host.scrollLeft) * zoom;
+    let y = rect.top + (host.clientTop + pos.top / scale - host.scrollTop) * zoom;
+    if (host instanceof HTMLInputElement) y = rect.top + (rect.height - pos.height * zoom / scale) / 2;
+    if (host.isContentEditable && getSelection()?.rangeCount) {
+      const caret = getSelection()!.getRangeAt(0).getBoundingClientRect();
+      if (caret.height) { x = caret.left; y = caret.top; }
+    }
+    const edge = Math.min(innerWidth - 3, rect.right - parseFloat(style.paddingRight) * zoom);
+    if (edge - x < parseFloat(style.fontSize) * zoom) {
+      x = rect.left + (host.clientLeft + parseFloat(style.paddingLeft)) * zoom;
+      y += (parseFloat(style.lineHeight) || pos.height / scale) * zoom;
+    }
+    run.replaceChildren(result);
+    run.style.cssText = "all:initial;display:block;white-space:pre-wrap;overflow-wrap:anywhere;opacity:.59;line-height:normal";
+    run.style.font = style.font;
+    run.style.lineHeight = style.lineHeight;
+    run.style.color = style.color;
+    run.style.letterSpacing = style.letterSpacing;
+    run.style.zoom = String(zoom / scale);
+    run.setAttribute("role", "status");
+    const left = Math.max(0, Math.min(x, rect.left + (host.clientLeft + parseFloat(style.paddingLeft)) * zoom));
+    // Wrapped lines return to the field margin instead of forming a narrow column.
+    run.style.textIndent = Math.max(0, x - left) / zoom + "px";
+    tip.style.width = Math.max(1, (edge - left) / scale) + "px";
+    tip.style.left = left / scale + "px";
+    tip.style.top = Math.max(0, y / scale) + "px";
+    return tip;
+  }
+
+  function makeTip(host: HTMLElement, value: string, label = "  ·  Tab", preview?: Auto) {
     const tip = document.createElement("div");
     const content = document.createElement("span");
-    content.textContent = value + "  ·  Tab";
+    content.textContent = value + label;
     content.setAttribute("role", "status");
     content.style.cssText = "display:block;white-space:pre-wrap;overflow-wrap:anywhere;background:#202124;color:white;padding:5px 10px;border-radius:6px;font:14px/20px Segoe UI,sans-serif";
+    if (preview) {
+      preview.pages = content;
+      content.style.maxHeight = "45vh";
+      content.style.overflowY = "auto";
+      content.style.userSelect = "none";
+      content.textContent = "PgUp / PgDn · " + value;
+    }
     tip.attachShadow({ mode: "closed" }).append(content);
     tip.style.cssText = "all:initial;position:fixed;pointer-events:none;z-index:2147483647;width:max-content;max-width:min(32rem,95vw);left:0;top:0";
     document.documentElement.append(tip);
@@ -384,12 +450,15 @@
     const scale = box.width / (tip.offsetWidth || 1) || 1;
     const top = rect.bottom + box.height + 3 <= innerHeight ? rect.bottom + 3 : rect.top - box.height - 3;
     tip.style.left = Math.max(0, Math.min(rect.left, innerWidth - box.width - 3)) / scale + "px";
-    tip.style.top = Math.max(0, top) / scale + "px";
+    tip.style.top = Math.max(0, Math.min(top, innerHeight - box.height)) / scale + "px";
     return tip;
   }
 
   function suggest(edit: Edit, replacement: string) {
+    stopAuto();
+    stopManual();
     const tip = makeTip(edit.host, replacement);
+    tip.setAttribute("data-umb-correction", "");
     pending = { edit, replacement, tip };
   }
 
@@ -397,7 +466,7 @@
     return automatic === active && revision === active.revision && location.href === active.url &&
       document.hasFocus() && document.activeElement === active.host && allowed(active.host, true);
   }
-  function scheduleAuto(host: HTMLElement, inputAt: number, interval: number) {
+  function scheduleAuto(host: HTMLElement, inputAt: number, interval: number, shortcut = false) {
     const active: Auto = { field: token(), host, revision, url: location.href, inputAt, interval };
     automatic = active;
     active.timer = window.setTimeout(() => {
@@ -408,6 +477,17 @@
         port.onDisconnect.addListener(() => { stopAuto(active); });
         port.onMessage.addListener(async message => {
           if (!autoCurrent(active)) return stopAuto(active);
+          if (message.notice || message.preview) {
+            active.preview?.remove();
+            const tip = active.preview = makeTip(host, message.notice || message.preview, "", message.preview ? active : undefined);
+            tip.setAttribute(message.preview ? "data-umb-preview" : "data-umb-notice", "");
+            if (message.notice) active.timer = window.setTimeout(() => stopAuto(active), 5000);
+            return;
+          }
+          if (typeof message.result === "string") {
+            if (!active.bound || !showInline(active.bound, message.result)) stopAuto(active);
+            return;
+          }
           if (stage === "admission") {
             if (typeof message?.delay !== "number" || !Number.isFinite(message.delay) ||
                 message.delay < 0 || message.delay > 60000) return stopAuto(active);
@@ -418,7 +498,12 @@
             active.timer = window.setTimeout(() => {
               if (!autoCurrent(active)) return stopAuto(active);
               const draft = readDraft(active.host);
-              if (!draft || !caretAtEnd(active.host, draft.value)) return stopAuto(active);
+              if (!draft?.value.trim() || !caretAtEnd(active.host, draft.value)) {
+                if (!shortcut) return stopAuto(active);
+                active.preview = makeTip(host, message.unsupported, "");
+                active.timer = window.setTimeout(() => stopAuto(active), 5000);
+                return;
+              }
               const context = captureContext(active.host, kind);
               const bound: Bound = { field: active.field, host: active.host, draft: draft.value, url: active.url,
                 revision: active.revision, kind, context };
@@ -454,9 +539,9 @@
             if (!showInline(bound, result)) stopAuto(active);
           } catch { stopAuto(active); }
         });
-        port.postMessage({ action: "auto", interval: active.interval, ignored });
+        port.postMessage({ action: shortcut ? "shortcut" : "auto", interval: active.interval, ignored });
       } catch { stopAuto(active); }
-    }, 300);
+    }, shortcut ? 0 : 300);
   }
   function acceptInline() {
     const active = inline;
@@ -537,6 +622,55 @@
 
   window.addEventListener("keydown", event => {
     if (!event.isTrusted) return;
+    if (automatic?.pages && (event.key === "PageDown" || event.key === "PageUp")) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const pages = automatic.pages;
+      pages.scrollTop += (event.key === "PageDown" ? 1 : -1) * Math.max(20, pages.clientHeight - 24);
+      return;
+    }
+    if (event.key === "Control" || event.key === "Shift") return;
+    if (event.code === "Space" && event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey &&
+        !event.isComposing && !event.defaultPrevented && !composing && event.target instanceof HTMLElement &&
+        (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target.isContentEditable)) {
+      if (event.repeat || pending || inline) return;
+      const host = event.target;
+      if (!allowed(host, true)) {
+        const original = revision;
+        chrome.runtime.sendMessage({ type: "unsupportedField" }).then(text => {
+          if (typeof text !== "string" || original !== revision || document.activeElement !== host || !document.hasFocus()) return;
+          unsupported?.remove();
+          const tip = unsupported = makeTip(host, text, "");
+          tip.setAttribute("data-umb-notice", "");
+          window.setTimeout(() => tip.remove(), 3500);
+        }).catch(() => {});
+        return;
+      }
+      const active = automatic;
+      if (active?.bound) {
+        const bound = active.bound;
+        if (!boundCurrent(bound, true)) return stopAuto(active);
+        if (!active.preview?.hasAttribute("data-umb-preview") || !visible(active.preview) || active.submitted) return;
+        const box = active.preview.getBoundingClientRect();
+        if (box.top < 0 || box.left < 0 || box.bottom > innerHeight + 1 || box.right > innerWidth + 1 ||
+            !active.pages || active.pages.scrollHeight > active.pages.scrollTop + active.pages.clientHeight + 1) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        active.pages = undefined;
+        active.submitted = true;
+        active.preview.remove();
+        active.port?.postMessage({ action: "confirm", field: bound.field, text: bound.draft, context: bound.context.text });
+        return;
+      }
+      // Let the page handle its own shortcut first. Only confirmation consumes it.
+      const original = revision;
+      window.setTimeout(() => {
+        if (event.defaultPrevented || original !== revision || automatic?.bound || pending || !allowed(host, true)) return;
+        cancel();
+        scheduleAuto(host, performance.now(), 0, true);
+      }, 0);
+      return;
+    }
     undoGesture = event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey && event.code === "KeyZ";
     if (event.key.length !== 1 || event.ctrlKey || event.altKey || event.metaKey) previousInput = undefined;
     if (undo && !undoGesture && event.key !== "Control") undo.proof = undefined;

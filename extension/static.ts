@@ -45,13 +45,7 @@ const translations: Record<string, readonly [string, string, string, string, str
   "Проверить": ["Check", "Prüfen", "Vérifier", "Comprobar", "Verifica"],
   "Единица времени": ["Time unit", "Zeiteinheit", "Unité de temps", "Unidad de tiempo", "Unità di tempo"],
   "Модель": ["Model", "Modell", "Modèle", "Modelo", "Modello"],
-  "Внешние запросы требуют подтверждения в меню расширения. Настройки модели, правила и ключ не входят в резервную копию.": [
-    "External requests require confirmation in the extension menu. Model settings, rules, and the key are not included in the backup.",
-    "Externe Anfragen müssen im Erweiterungsmenü bestätigt werden. Modelleinstellungen, Regeln und Schlüssel sind nicht in der Sicherung enthalten.",
-    "Les requêtes externes nécessitent une confirmation dans le menu de l'extension. Les paramètres du modèle, les règles et la clé ne sont pas inclus dans la sauvegarde.",
-    "Las solicitudes externas requieren confirmación en el menú de la extensión. La configuración del modelo, las reglas y la clave no se incluyen en la copia de seguridad.",
-    "Le richieste esterne richiedono conferma nel menu dell'estensione. Le impostazioni del modello, le regole e la chiave non sono incluse nel backup."
-  ],
+  "Настройки модели, правила и ключ не входят в резервную копию.": ["Model settings, rules and keys are excluded from backups.", "Sicherungen enthalten keine Modelleinstellungen, Regeln oder Schlüssel.", "La sauvegarde exclut les paramètres du modèle, les règles et la clé.", "La copia excluye los ajustes del modelo, reglas y clave.", "Il backup esclude impostazioni del modello, regole e chiave."],
   "Доступ": ["Access", "Zugriff", "Accès", "Acceso", "Accesso"],
   "Без модели": ["Without a model", "Ohne Modell", "Sans modèle", "Sin modelo", "Senza modello"],
   "Только сайты из списка": ["Only listed sites", "Nur Websites in der Liste", "Sites de la liste uniquement", "Solo los sitios de la lista", "Solo i siti nell'elenco"],
@@ -78,16 +72,11 @@ const translations: Record<string, readonly [string, string, string, string, str
     "Fidati solo degli indirizzi verificati. Il server riceverà il testo e la chiave. Anche un server locale può inoltrare i dati."
   ],
   "Дополнение текста": ["Text completion", "Textergänzung", "Complétion de texte", "Completar texto", "Completamento del testo"],
-  "Вручную из меню расширения": ["Manually from the extension menu", "Manuell im Erweiterungsmenü", "Manuellement depuis le menu de l'extension", "Manualmente desde el menú de la extensión", "Manualmente dal menu dell'estensione"],
-  "Chrome · через 800 мс": ["Chrome · after 800 ms", "Chrome · nach 800 ms", "Chrome · après 800 ms", "Chrome · después de 800 ms", "Chrome · dopo 800 ms"],
-  "Chrome · по скорости набора": ["Chrome · based on typing speed", "Chrome · je nach Tippgeschwindigkeit", "Chrome · selon la vitesse de frappe", "Chrome · según la velocidad de escritura", "Chrome · in base alla velocità di digitazione"],
-  "Автоматический режим передаёт текст встроенной модели без предпросмотра на разрешённых сайтах. Для других моделей действует ручной режим.": [
-    "Automatic mode sends text to the built-in model without a preview on allowed sites. Other models use manual mode.",
-    "Der automatische Modus sendet Text auf erlaubten Websites ohne Vorschau an das integrierte Modell. Für andere Modelle gilt der manuelle Modus.",
-    "Le mode automatique envoie le texte au modèle intégré sans aperçu sur les sites autorisés. Le mode manuel s'applique aux autres modèles.",
-    "El modo automático envía texto al modelo integrado sin vista previa en los sitios permitidos. Para otros modelos se aplica el modo manual.",
-    "La modalità automatica invia il testo al modello integrato senza anteprima sui siti consentiti. Per gli altri modelli si applica la modalità manuale."
-  ],
+  "Вручную": ["Manual", "Manuell", "Manuel", "Manual", "Manuale"],
+  "Через 800 мс": ["After 800 ms", "Nach 800 ms", "Après 800 ms", "Tras 800 ms", "Dopo 800 ms"],
+  "По скорости набора": ["Adaptive", "Adaptiv", "Adaptatif", "Adaptativo", "Adattivo"],
+  "API — Ctrl+Shift+Space для просмотра, ещё раз для отправки. Esc отменяет. Для остановки выберите ручной режим и сохраните. Встроенная модель работает после паузы без подтверждения.": ["API · Ctrl+Shift+Space previews, repeat to send. Esc cancels. Save Manual to stop. The built-in model runs after a pause without confirmation.", "API · Ctrl+Shift+Space für Vorschau, erneut zum Senden. Esc bricht ab. Zum Stoppen Manuell speichern. Das integrierte Modell läuft nach einer Pause ohne Bestätigung.", "API · Ctrl+Shift+Space pour afficher, puis envoyer. Esc annule. Enregistrez Manuel pour arrêter. Le modèle intégré démarre après une pause sans confirmation.", "API · Ctrl+Shift+Space para revisar, repite para enviar. Esc cancela. Guarda Manual para detener. El modelo integrado funciona tras una pausa sin confirmar.", "API · Ctrl+Shift+Space per anteprima, ripeti per inviare. Esc annulla. Salva Manuale per fermare. Il modello integrato parte dopo una pausa senza conferma."],
+  "После паузы отправлять текст, контекст и правила без подтверждения только для сайтов из списка. Возможны расходы. Маскированный текст требует подтверждения.": ["After a pause, send drafts, context and rules without confirmation only for listed sites. Charges may apply. Masked text requires confirmation.", "Nach einer Pause Text, Kontext und Regeln nur für gelistete Websites ohne Bestätigung senden. Kosten möglich. Maskierter Text erfordert Bestätigung.", "Après une pause, envoyer texte, contexte et règles sans confirmation pour les sites listés uniquement. Frais possibles. Confirmez le texte masqué.", "Tras una pausa, enviar texto, contexto y reglas sin confirmar solo para sitios de la lista. Puede haber cargos. Confirma el texto oculto.", "Dopo una pausa invia testo, contesto e regole senza conferma solo per i siti elencati. Possibili costi. Conferma il testo mascherato."],
   "Контекст дополнения": ["Completion context", "Kontext für Textergänzung", "Contexte de complétion", "Contexto de la generación", "Contesto del completamento"],
   "Только текст поля": ["Field text only", "Nur Feldtext", "Texte du champ uniquement", "Solo el texto del campo", "Solo il testo del campo"],
   "Также до трёх последних сообщений": ["Also include up to three recent messages", "Auch die letzten drei Nachrichten", "Inclure également jusqu'à trois messages récents", "Incluir también hasta tres mensajes recientes", "Includi anche fino a tre messaggi recenti"],

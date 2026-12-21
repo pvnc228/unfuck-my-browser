@@ -123,6 +123,9 @@ async def run(root, pw):
         await field.evaluate("e => e.name='otp'")
         await click("preview")
         await denied()
+        assert await evaluate(
+            popup, "document.querySelector('#model-popup p').innerText.includes('поле')"
+        )
         await field.evaluate("e => e.name='draft'")
         await preview()
         await click("cancel")
@@ -232,6 +235,10 @@ async def run(root, pw):
         await preview()
         await vault(options, "lock")
         await wait("document.querySelector('#ai-send').hidden")
+        await click("complete")
+        await wait(
+            "document.querySelector('#model-popup p').innerText.includes('заблокировано')"
+        )
         assert len(calls) == 3
         assert origin not in await inspect(options)
         print(

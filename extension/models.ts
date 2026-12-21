@@ -1,3 +1,4 @@
+import { setLanguage, t } from "./messages.js";
 import init, { admits, mask, completion, pause } from "./generated/umb_wasm.js";
 import { endpoint, generate, type Provider } from "./providers.js";
 import { address } from "./settings.js";
@@ -5,7 +6,7 @@ import { check, modelAccess, serialize } from "./vault.js";
 
 import { admit, currentLedger, validateLimits, type Ledger, type Limits } from "./budget.js";
 
-export type Config = Provider & Limits & { mode: string; sites: string; trigger?: string;
+export type Config = Provider & Limits & { mode: string; sites: string; trigger?: string; apiAuto?: boolean;
   context?: string; rules?: string; domains?: string };
 const offline: Config = { mode: "off", sites: "", kind: "openai", base: "https://api.openai.com/v1", key: "", model: "" };
 
@@ -24,6 +25,8 @@ function validate(c: Config) {
     return url.hostname;
   }
   const sites = c.sites.split(/\s+/).filter(Boolean).map(normalize);
+  if (c.apiAuto && (c.apiAuto !== true || c.kind === "builtin" || c.mode !== "allow" ||
+      !sites.length || !["fixed", "adaptive"].includes(c.trigger ?? ""))) throw Error();
   const domains = (c.domains ?? "").split(/\r?\n/).filter(line => line.trim()).map(line => {
     const match = /^(\S+)\s+(.+)$/.exec(line.trim());
     if (!match) throw Error();
@@ -117,6 +120,37 @@ async function reserve(ticket: number, config: Config & { ledger?: Ledger }) {
   return result;
 }
 
+function permitted(destination?: URL) {
+  return !destination || chrome.permissions.contains({
+    origins: [destination.protocol + "//" + destination.hostname + "/*"]
+  });
+}
+
+function requestModel(config: Config, text: string, abort: AbortSignal,
+    settle: Exclude<Awaited<ReturnType<typeof reserve>>, string>) {
+  // Do not hold the vault queue during network I/O.
+  return generate(config, text, abort, usage => {
+    serialize(async currentTicket => {
+      if (!(await chrome.storage.session.get("vaultRoot")).vaultRoot) return;
+      const { value: latest } = await modelAccess(currentTicket);
+      if (!latest?.ledger) return;
+      settle(latest.ledger, usage);
+      await modelAccess(currentTicket, latest, true);
+    }, () => { /* Keep the original reservation on lock or write failure. */ });
+  });
+}
+
+async function loadLanguage() {
+  const { language } = await chrome.storage.local.get("language");
+  setLanguage(typeof language === "string" ? language : chrome.i18n.getUILanguage());
+}
+
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message?.type !== "unsupportedField" || sender.id !== chrome.runtime.id || !sender.tab || sender.tab.incognito) return;
+  void loadLanguage().then(() => reply(t("inline.field")));
+  return true;
+});
+
 function inline(port: chrome.runtime.Port) {
   const sender = port.sender;
   if (sender?.id !== chrome.runtime.id || !sender.tab || sender.tab.incognito ||
@@ -124,7 +158,12 @@ function inline(port: chrome.runtime.Port) {
   const life = new AbortController();
   let field = "";
   let policy: AbortSignal | undefined;
-  let started = false;
+  let stage: "start" | "generate" | "confirm" | "done" = "start";
+  let shortcut = false;
+  let preview: string | undefined;
+  function notice(key: string) {
+    if (!life.signal.aborted) port.postMessage({ notice: t(key) });
+  }
   function stop() {
     if (life.signal.aborted) return;
     life.abort();
@@ -135,41 +174,77 @@ function inline(port: chrome.runtime.Port) {
   const timeout = setTimeout(stop, 90000);
   life.signal.addEventListener("abort", () => clearTimeout(timeout));
   port.onMessage.addListener(msg => {
-    if (!field && !started && msg.action === "watch" && typeof msg.field === "string" && msg.field && !watching.has(msg.field)) {
+    if (!field && stage === "start" && msg.action === "watch" && typeof msg.field === "string" && msg.field && !watching.has(msg.field)) {
       field = msg.field;
       watching.set(field, { port, life: life.signal, stop });
       return;
     }
-    const first = !started;
-    if (field || msg.action !== (first ? "auto" : "generate") || (!first && !policy)) return stop();
-    started = true;
+    const first = stage === "start";
+    if (field || stage === "done" || (first ? !["auto", "shortcut"].includes(msg.action) : msg.action !== stage)) return stop();
+    if (first) shortcut = msg.action === "shortcut";
+    stage = "done";
     serialize(async ticket => {
-      if (life.signal.aborted || !(await chrome.storage.session.get("vaultRoot")).vaultRoot) return stop();
+      if (life.signal.aborted) return;
+      await loadLanguage();
+      if (!(await chrome.storage.session.get("vaultRoot")).vaultRoot) return shortcut ? notice("inline.locked") : stop();
       check(ticket);
       const { value, signal } = await modelAccess(ticket);
-      if (value?.kind !== "builtin" || !["fixed", "adaptive"].includes(value.trigger) ||
-          value.mode === "off" || (!first && policy !== signal)) return stop();
+      const builtin = value?.kind === "builtin";
+      if (!value || value.mode === "off" || (shortcut && builtin)) return shortcut ? notice("inline.denied") : stop();
+      if (!shortcut && (!["fixed", "adaptive"].includes(value.trigger) ||
+          (!builtin && (value.apiAuto !== true || value.mode !== "allow")))) return stop();
+      if (!first && policy !== signal) return stop();
       await init();
       const { id, url, host } = await source();
       check(ticket);
-      if (life.signal.aborted || id !== sender.tab?.id || url !== sender.url ||
-          !admits(value.mode, host, value.sites)) return stop();
+      if (life.signal.aborted || id !== sender.tab?.id || url !== sender.url) return stop();
+      const destination = builtin ? undefined : endpoint(value);
+      if (!admits(value.mode, host, value.sites) || !await permitted(destination))
+        return shortcut ? notice("inline.denied") : stop();
       if (first) {
         policy = signal;
+        signal.throwIfAborted();
         signal.addEventListener("abort", stop, { once: true, signal: life.signal });
-        const delay = value.trigger === "fixed" ? 800 : pause(Math.round(msg.interval), msg.ignored);
-        const context = value.context ?? "draft";
-        // Cold creation can resolve several seconds before Chrome accepts a prompt.
-        // Leave the vault queue free while waiting. Generate rechecks admission.
-        void Promise.resolve(preparing).then(() => {
-          if (!life.signal.aborted && !signal.aborted) port.postMessage({ delay, context });
+        const delay = shortcut ? 0 : value.trigger === "fixed" ? 800 : pause(Math.round(msg.interval), msg.ignored);
+        stage = "generate";
+        void Promise.resolve(builtin ? preparing : undefined).then(() => {
+          if (!life.signal.aborted && !signal.aborted) port.postMessage({ delay, context: value.context ?? "draft",
+            unsupported: t("inline.field") });
         }).catch(stop);
-      } else {
-        policy = undefined;
-        const prompt = promptFor(value, host, msg);
-        if (typeof await reserve(ticket, value) === "string" || life.signal.aborted || signal.aborted) return stop();
-        port.postMessage({ prompt, model: value.model });
+        return;
       }
+      const prompt = promptFor(value, host, msg);
+      if (destination && !preview && (shortcut || prompt.includes("[REDACTED]"))) {
+        preview = prompt;
+        stage = "confirm";
+        port.postMessage({ preview: t("inline.confirm") + "\n" + host + " → " + destination.href + " · " + value.model + "\n" + prompt });
+        return;
+      }
+      if (preview && preview !== prompt) return stop();
+      const settle = await reserve(ticket, value);
+      if (typeof settle === "string") return notice("models.limit." + settle);
+      if (!destination) {
+        if (!life.signal.aborted && !signal.aborted) port.postMessage({ prompt, model: value.model });
+        return;
+      }
+      const abort = AbortSignal.any([signal, life.signal, AbortSignal.timeout(25000)]);
+      try {
+        if (!await permitted(destination)) throw Error();
+        const active = await source();
+        if (active.id !== id || active.url !== url) throw Error();
+        const current = await chrome.tabs.sendMessage(id, { type: "inlineCurrent", field: msg.field },
+          { documentId: sender.documentId });
+        if (current !== true) throw Error();
+        check(ticket);
+        abort.throwIfAborted();
+      } catch (error) {
+        await modelAccess(ticket, value, true);
+        throw error;
+      }
+      void requestModel(value, prompt, abort, settle).then(result => {
+        if (!abort.aborted) port.postMessage({ result });
+        else stop();
+      }).catch(() => notice("models.popup.error"));
     }, stop);
   });
 }
@@ -207,7 +282,12 @@ chrome.runtime.onConnect.addListener(port => {
   }
   port.onMessage.addListener(msg => serialize(async ticket => {
     lifetime.signal.throwIfAborted();
-    const { value, signal } = await modelAccess(ticket);
+    const access = await modelAccess(ticket).catch(error => {
+      if (popup && error instanceof Error && ["Locked", "No vault"].includes(error.message)) return undefined;
+      throw error;
+    });
+    if (!access) return reply({ reason: "locked" });
+    const { value, signal } = access;
     const config: Config = value ?? offline;
     if (!popup) {
       if (msg.action === "save") {
@@ -233,16 +313,14 @@ chrome.runtime.onConnect.addListener(port => {
     const prior = approval;
     approval = undefined;
     const sending = msg.action === "send";
-    if (config.mode === "off" || (sending ? !prior || prior.signal !== signal : msg.action !== "preview")) throw Error();
+    if (config.mode === "off") return reply({ reason: "denied" });
+    if (sending ? !prior || prior.signal !== signal : msg.action !== "preview") throw Error();
     const destination = config.kind === "builtin" ? undefined : endpoint(config);
-    const permitted = () => !destination || chrome.permissions.contains({
-      origins: [destination.protocol + "//" + destination.hostname + "/*"]
-    });
-    if (!await permitted()) throw Error();
+    if (!await permitted(destination)) return reply({ reason: "denied" });
     await init();
     const { id, url, host } = await source();
-    if (!admits(config.mode, host, config.sites) ||
-        (sending && (prior!.id !== id || prior!.url !== url))) throw Error();
+    if (!admits(config.mode, host, config.sites)) return reply({ reason: "denied" });
+    if (sending && (prior!.id !== id || prior!.url !== url)) throw Error();
     check(ticket);
     lifetime.signal.throwIfAborted();
     const completing = sending ? prior!.completion : msg.completion === true;
@@ -250,7 +328,7 @@ chrome.runtime.onConnect.addListener(port => {
       context: config.context ?? "draft", field: sending ? prior!.field : "" }, { frameId: 0 });
     const draft = await readDraft();
     if (!draft?.field || typeof draft.text !== "string" || !draft.text.trim() ||
-        draft.text.length > 4096 || !draft.text.isWellFormed()) throw Error();
+        draft.text.length > 4096 || !draft.text.isWellFormed()) return reply({ reason: "field" });
     const text = completing ? promptFor(config, host, draft) : mask(draft.text);
     if (!text || (config.key && text.includes(config.key))) throw Error();
     const digest = String(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(completing ? JSON.stringify([draft.text, draft.context]) : draft.text))));
@@ -290,7 +368,7 @@ chrome.runtime.onConnect.addListener(port => {
     };
     // Reservation persists asynchronously. Approval must still match at dispatch.
     try {
-      if (!await permitted()) throw Error();
+      if (!await permitted(destination)) throw Error();
       const active = await source();
       if (active.id !== id || active.url !== url) throw Error();
       ensureLive();
@@ -307,16 +385,7 @@ chrome.runtime.onConnect.addListener(port => {
       return reply({ prompt: text });
     }
     const abort = AbortSignal.any([signal, lifetime.signal, ...(target ? [target.life] : []), AbortSignal.timeout(25000)]);
-    // Do not hold the vault queue during network I/O.
-    void generate(config, text, abort, usage => {
-      serialize(async currentTicket => {
-        if (!(await chrome.storage.session.get("vaultRoot")).vaultRoot) return;
-        const { value: latest } = await modelAccess(currentTicket);
-        if (!latest?.ledger) return;
-        settle(latest.ledger, usage);
-        await modelAccess(currentTicket, latest, true);
-      }, () => { /* Keep the original reservation on lock or write failure. */ });
-    }).then(result => {
+    void requestModel(config, text, abort, settle).then(result => {
       if (!abort.aborted && completing) deliver(prior!, result);
       else if (!abort.aborted) reply({ result });
       else failed();

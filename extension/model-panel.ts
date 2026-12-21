@@ -12,6 +12,16 @@ export function modelSettings(panel: HTMLElement) {
   const model = control("model");
   const mode = control("mode");
   const sites = control("sites");
+  const auto = control("auto");
+  const trigger = control("trigger");
+  function updateAuto() {
+    auto.parentElement!.hidden = kind.value === "builtin" || trigger.value === "manual";
+    auto.disabled = mode.value !== "allow" || !sites.value.trim();
+  }
+  panel.addEventListener("input", event => {
+    if (event.target !== auto) auto.checked = false;
+    updateAuto();
+  });
   let previous: Config;
   const fields = ["minute", "daily", "budget", "inputRate", "cacheRate", "outputRate", "ceiling"] as const;
   const scale = (name: string) => ["budget", "inputRate", "cacheRate", "outputRate"].includes(name) ? 1e6 : 1;
@@ -79,7 +89,13 @@ export function modelSettings(panel: HTMLElement) {
         held: totals.held / 1e6, unknown: totals.unknown
       });
       for (const name of ["mode", "kind", "model", "base", "sites"] as const) control(name).value = previous[name];
-      control("trigger").value = previous.trigger ?? "manual";
+      trigger.value = previous.kind === "builtin" || previous.apiAuto ? previous.trigger ?? "manual" : "manual";
+      auto.checked = previous.apiAuto === true;
+      updateAuto();
+      const selected = (name: string) => panel.querySelector<HTMLOptionElement>("#ai-" + name + " option:checked")!.text;
+      control("effective").textContent = previous.mode === "off" ? selected("mode") :
+        [selected("trigger"), previous.kind === "builtin" ? "Chrome" : endpoint(previous).href,
+          previous.model, selected("mode"), previous.sites].join(" · ");
       control("context").value = previous.context ?? "draft";
       control("rules").value = previous.rules ?? "";
       control("domains").value = previous.domains ?? "";
@@ -94,7 +110,7 @@ export function modelSettings(panel: HTMLElement) {
     status.textContent = "";
     if (mode.value === "deny" && !confirm(t("models.allowConfirm"))) return;
     const config: Config = { kind: kind.value, mode: mode.value, model: model.value.trim(), key: key.value.trim(),
-      trigger: control("trigger").value, context: control("context").value,
+      trigger: trigger.value, apiAuto: auto.checked, context: control("context").value,
       rules: control("rules").value, domains: control("domains").value,
       sites: sites.value, base: base.value.trim() };
     button.disabled = true;
@@ -110,6 +126,11 @@ export function modelSettings(panel: HTMLElement) {
       }
       if (config.mode !== "off" && config.kind !== "builtin") {
         const url = endpoint(config);
+        if (config.apiAuto && !confirm([auto.parentElement!.innerText, url.href, config.model, config.sites,
+            panel.querySelector("#ai-context option:checked")!.textContent].join("\n"))) {
+          button.disabled = false;
+          return;
+        }
         if (!await chrome.permissions.request({ origins: [url.protocol + "//" + url.hostname + "/*"] })) throw Error();
       }
       request({ action: "save", config, keep: !config.key && !control("forget").checked });
@@ -157,6 +178,7 @@ export function modelPopup(panel: HTMLElement) {
     channel.onDisconnect.addListener(failed);
     channel.onMessage.addListener(async msg => {
       if (channel !== port) return;
+      if (msg.reason) return reset(t("inline." + msg.reason));
       if (msg.limit) {
         const reasons: Record<string, string> = {
           minute: t("models.limit.minute"), daily: t("models.limit.daily"),

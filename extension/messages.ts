@@ -3,6 +3,10 @@ type Values = Record<string, string | number>;
 
 const messages: Record<Language, Record<string, string>> = {
   en: {
+    "inline.locked": "Vault locked. Unlock it in settings.",
+    "inline.denied": "Request unavailable. Check site and API access.",
+    "inline.field": "Request unavailable. Use a supported field with the caret at the end.",
+    "inline.confirm": "Ctrl+Shift+Space to send · Esc to cancel",
     "unit.secondShort": "sec",
     "unit.minuteShort": "min",
     "ui.core.pending": "Checking the core…",
@@ -112,6 +116,10 @@ const messages: Record<Language, Record<string, string>> = {
     "dictionary.error": "Could not update the dictionary. Check access, the limit, and the word (4–32 letters from one alphabet, with only the first letter capitalized)."
   },
   de: {
+    "inline.locked": "Tresor gesperrt. In den Einstellungen entsperren.",
+    "inline.denied": "Website- und API-Zugriff prüfen.",
+    "inline.field": "Geeignetes Feld wählen und Cursor ans Ende setzen.",
+    "inline.confirm": "Ctrl+Shift+Space zum Senden · Esc zum Abbrechen",
     "unit.secondShort": "Sek.",
     "unit.minuteShort": "Min.",
     "ui.core.pending": "Kern wird geprüft…",
@@ -221,6 +229,10 @@ const messages: Record<Language, Record<string, string>> = {
     "dictionary.error": "Wörterbuch konnte nicht aktualisiert werden. Prüfe Zugriff, Limit und Wort (4–32 Buchstaben aus einem Alphabet, nur der erste groß)."
   },
   es: {
+    "inline.locked": "Desbloquea la bóveda en los ajustes.",
+    "inline.denied": "Comprueba el acceso al sitio y a la API.",
+    "inline.field": "Coloca el cursor al final de un campo compatible.",
+    "inline.confirm": "Ctrl+Shift+Space para enviar · Esc para cancelar",
     "unit.secondShort": "s",
     "unit.minuteShort": "min",
     "ui.core.pending": "Comprobando el núcleo…",
@@ -330,6 +342,10 @@ const messages: Record<Language, Record<string, string>> = {
     "dictionary.error": "No se pudo actualizar el diccionario. Revisa el acceso, el límite y la palabra (4–32 letras de un mismo alfabeto, solo la primera en mayúscula)."
   },
   it: {
+    "inline.locked": "Sblocca la cassaforte nelle impostazioni.",
+    "inline.denied": "Verifica accesso al sito e all’API.",
+    "inline.field": "Posiziona il cursore alla fine di un campo supportato.",
+    "inline.confirm": "Ctrl+Shift+Space per inviare · Esc per annullare",
     "unit.secondShort": "s",
     "unit.minuteShort": "min",
     "ui.core.pending": "Verifica del nucleo…",
@@ -439,6 +455,10 @@ const messages: Record<Language, Record<string, string>> = {
     "dictionary.error": "Impossibile aggiornare il dizionario. Controlla l’accesso, il limite e la parola (4–32 lettere di un solo alfabeto, solo la prima maiuscola)."
   },
   fr: {
+    "inline.locked": "Coffre verrouillé. Déverrouillez-le dans les paramètres.",
+    "inline.denied": "Vérifiez les accès au site et à l’API.",
+    "inline.field": "Placez le curseur à la fin d’un champ compatible.",
+    "inline.confirm": "Ctrl+Shift+Space pour envoyer · Esc pour annuler",
     "unit.secondShort": "s",
     "unit.minuteShort": "min",
     "ui.core.pending": "Vérification du noyau…",
@@ -548,6 +568,10 @@ const messages: Record<Language, Record<string, string>> = {
     "dictionary.error": "Impossible de mettre à jour le dictionnaire. Vérifiez l’accès, la limite et le mot (4 à 32 lettres d’un seul alphabet, seule la première en majuscule)."
   },
   ru: {
+    "inline.locked": "Хранилище заблокировано. Разблокируйте в настройках.",
+    "inline.denied": "Запрос недоступен. Проверьте доступ сайта и API.",
+    "inline.field": "Запрос недоступен. Нужны подходящее поле и курсор в конце текста.",
+    "inline.confirm": "Ctrl+Shift+Space — отправить · Esc — отменить",
     "unit.secondShort": "с",
     "unit.minuteShort": "мин",
     "ui.core.pending": "Проверяем ядро…",

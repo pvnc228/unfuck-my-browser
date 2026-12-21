@@ -29,6 +29,9 @@ globalThis.fetch = async (url, opts) => {
   if (String(url) !== "https://model.invalid/v1/chat/completions") return original(url, opts);
   const number = ++globalThis.calls;
   if (number === 1) await new Promise(resolve => globalThis.finish = resolve);
+  if (number === 3) await new Promise((_, reject) => {
+    opts.signal.addEventListener("abort", () => { globalThis.interrupted = true; reject(opts.signal.reason); });
+  });
   return Response.json({choices:[{message:{content:"reply"}}],
     usage:number === 1 ? {prompt_tokens:2,completion_tokens:3,prompt_tokens_details:{cached_tokens:2}} : undefined});
 };
@@ -129,7 +132,14 @@ globalThis.fetch = async (url, opts) => {
         async with asyncio.timeout(5):
             while not await worker.evaluate("calls"):
                 await asyncio.sleep(0.03)
-        await send(1, "Бюджета")
+        # Compete with the outstanding popup reservation via the editor.
+        await drafts[1].bring_to_front()
+        await drafts[1].locator("textarea").press("End")
+        chord = "Control+Shift+Space"
+        await drafts[1].keyboard.press(chord)
+        await drafts[1].locator("[data-umb-preview]").wait_for(timeout=4000)
+        await drafts[1].keyboard.press(chord)
+        await drafts[1].locator("[data-umb-notice]").wait_for(timeout=4000)
         assert await worker.evaluate("calls") == 1
         await worker.evaluate("finish()")
         await clients[0].locator("pre").filter(has_text="reply").wait_for()
@@ -143,6 +153,23 @@ globalThis.fetch = async (url, opts) => {
         await send(1, "Ответ модели")
         await send(1, "Бюджета")
         assert await worker.evaluate("calls") == 2
+        # The third request has a separate hold. Cancel it before usage arrives.
+        await options.locator("#ai-budget").fill("0.006103")
+        await options.locator("#ai-trigger").select_option("fixed")
+        await options.locator("#ai-auto").check()
+        options.once("dialog", lambda dialog: dialog.accept())
+        await save()
+        await drafts[0].bring_to_front()
+        await drafts[0].locator("textarea").press("End")
+        await drafts[0].keyboard.insert_text(" interrupted")
+        async with asyncio.timeout(5):
+            while await worker.evaluate("calls") != 3:
+                await asyncio.sleep(0.05)
+            await drafts[0].keyboard.press("Escape")
+            while not await worker.evaluate("globalThis.interrupted"):
+                await asyncio.sleep(0.05)
+        await send(1, "Бюджета")
+        assert await worker.evaluate("calls") == 3
     finally:
         await ctx.close()
 
@@ -150,12 +177,12 @@ globalThis.fetch = async (url, opts) => {
     try:
         await options.locator("#ai-save:enabled").wait_for()
         totals = await options.locator("#ai-totals").inner_text()
-        assert "Сегодня — 2" in totals and "В резерве 0.003048 USD" in totals, totals
+        assert "Сегодня — 3" in totals and "В резерве 0.006096 USD" in totals, totals
         assert await options.locator("#ai-cacheRate").input_value() == "0.5"
-        assert await options.locator("#ai-budget").input_value() == "0.003055"
+        assert await options.locator("#ai-budget").input_value() == "0.006103"
         print(
             ctx.browser.version,
-            "two tabs, limits, settlement, missing usage and restart passed",
+            "two tabs, limits, settlement, missing usage, interrupted automatic send and restart passed",
         )
     finally:
         await ctx.close()
