@@ -108,5 +108,5 @@ Apply state changes immediately so repeated keyboard input always shows the curr
 - **Buttons** use a lime background skewed by −22°, inset 9px from the sides. Keep the full rectangular hit area, bold label and 8px by 24px padding.
 - **Switches** use a 38px by 20px track skewed by −22°. Move the 12px by 16px thumb 22px for the on position. Use a dashed track and muted label when disabled.
 - **Settings** use a 29% navigation rail. Cut 16px from the right edge of the selected item. Stack navigation above the settings at 650px and below. Numeric fields stay square and 5em wide.
-- **Suggestions** use graphite text on lime with 7px diagonal ends. Keep the draft and suggestion distinct. Skew the key labels by −12°.
+- **Suggestions** use a rectangular lime highlight with graphite text. Start inline text at the caret without extra spacing. Keep key labels upright.
 - **Icons** use a 24-unit viewBox and 1.75-unit strokes at 19px. Pair a lock, clock or warning triangle with explicit status text.

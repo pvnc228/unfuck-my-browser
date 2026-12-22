@@ -109,11 +109,9 @@ dialog::backdrop {background:#0007}
   background:var(--accent); z-index:-1;
 }
 .slash footer {padding-left:24px; flex-wrap:wrap}
-.slash kbd {border-radius:0; transform:skewX(-12deg)}
+.slash kbd {border-radius:0}
 .slash .suffix {
-  display:inline-block; max-width:100%; border:0; background:var(--accent);
-  color:var(--bg); padding:1px 10px;
-  clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%);
+  border:0; background:var(--accent); color:var(--bg); padding:0;
 }
 .slash nav strong {border-radius:0; padding-right:22px; clip-path:polygon(0 0,100% 0,calc(100% - 16px) 100%,0 100%)}
 .slash input[type=number],.slash dialog {border-radius:0}

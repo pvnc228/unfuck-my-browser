@@ -600,7 +600,7 @@ Object.defineProperty(globalThis, "LanguageModel", {value: {
           return c.measureText('abc').width;
         }""")
         assert background == "rgb(163, 230, 53)"
-        assert abs(x - rect["x"] - (width + 9) * 1.25) < 3, (x, rect, width)
+        assert abs(x - rect["x"] - width * 1.25) < 3, (x, rect, width)
         assert abs(y - rect["y"] - 25) < 5, (y, rect)
         await page.keyboard.press("Escape")
         await type_text("wrapped sentence " * 7)

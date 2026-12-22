@@ -490,14 +490,13 @@
       if (caret.height) { x = caret.left; y = caret.top; }
     }
     const edge = Math.min(innerWidth - 3, rect.right - parseFloat(style.paddingRight) * zoom);
-    if (edge - x < (18 + parseFloat(style.fontSize)) * zoom) {
+    if (edge - x < parseFloat(style.fontSize) * zoom) {
       x = rect.left + (host.clientLeft + parseFloat(style.paddingLeft)) * zoom;
       y += (parseFloat(style.lineHeight) || pos.height / scale) * zoom;
     }
     const suffix = document.createElement("span");
     suffix.textContent = result;
-    suffix.style.cssText = "background:#a3e635;color:#18181b;padding:0 9px;box-decoration-break:clone;" +
-      "mask:linear-gradient(112deg,transparent 6px,black 6px calc(100% - 6px),transparent calc(100% - 6px))";
+    suffix.style.cssText = "background:#a3e635;color:#18181b";
     run.replaceChildren(suffix);
     run.style.cssText = "all:initial;display:block;white-space:pre-wrap;overflow-wrap:anywhere;line-height:normal";
     run.style.font = style.font;
@@ -521,13 +520,12 @@
     if (label) {
       const key = document.createElement("kbd");
       key.textContent = label;
-      key.style.cssText = "display:inline-block;margin-left:10px;padding:1px 5px;background:#18181b;color:#fafafa;font:14px Consolas,monospace;transform:skewX(-12deg)";
+      key.style.cssText = "display:inline-block;margin-left:10px;padding:1px 5px;background:#18181b;color:#fafafa;font:14px Consolas,monospace";
       content.append(key);
     }
     content.setAttribute("role", "status");
-    content.style.cssText = "display:block;white-space:pre-wrap;overflow-wrap:anywhere;background:#a3e635;color:#18181b;padding:5px 12px;clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%);font:14px/20px Segoe UI,sans-serif";
+    content.style.cssText = "display:block;white-space:pre-wrap;overflow-wrap:anywhere;background:#a3e635;color:#18181b;padding:4px 8px;font:14px/20px Segoe UI,sans-serif";
     if (preview) {
-      content.style.clipPath = "none";
       content.style.background = "#222226";
       content.style.color = "#fafafa";
       preview.pages = content;
