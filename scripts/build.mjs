@@ -35,7 +35,7 @@ const files = readdirSync("dist", { recursive: true }).map(f => f.replaceAll("\\
 assert.deepEqual(files.sort(), [...assets, "generated", "languages.js", "static.js", "messages.js", "welcome.js", "portability.js", "budget.js", "presets.js", "models.js", "model-panel.js", "providers.js", "dictionary.js", "crypto.js", "vault.js", "vault-panel.js", "sessions.js", "session-panel.js", "typing.js", "spelling.js", "worker.js", "diagnostic.js", "settings.js", "tabs.js", "client.js", "ui.js"].sort());
 const manifest = JSON.parse(readFileSync("dist/manifest.json", "utf8"));
 assert.deepEqual(manifest, {
-  manifest_version: 3, name: "Unfuck My Browser", version: "0.12.0",
+  manifest_version: 3, name: "Unfuck My Browser", version: "0.13.0",
   description: "Manage idle and duplicate tabs, recover saved sessions and correct spelling as you type. Optional model suggestions.", icons: {"16": "mark-16.png", "20": "mark-20.png", "24": "mark-24.png", "32": "mark-32.png", "48": "mark-48.png", "128": "mark-128.png"},
   "permissions": ["tabs", "storage", "alarms", "idle"],
   "optional_host_permissions": ["https://*/*", "http://127.0.0.1/*"],

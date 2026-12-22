@@ -4,13 +4,13 @@
 
 UMB is a free, open-source Chrome extension for people who type faster than they spell and keep 80 tabs open just in case.
 
-**[Download the extension · 0.12.0 Open Beta](https://github.com/pvnc228/unfuck-my-browser/releases/download/v0.12.0-open-beta/umb-0.12.0-extension.zip)** · [All downloads](https://github.com/pvnc228/unfuck-my-browser/releases) · [Privacy](docs/privacy.md)
+**[Download the extension · 0.13.0 Open Beta](https://github.com/pvnc228/unfuck-my-browser/releases/download/v0.13.0-open-beta/umb-0.13.0-extension.zip)** · [All downloads](https://github.com/pvnc228/unfuck-my-browser/releases) · [Privacy](docs/privacy.md)
 
 Works offline in Chrome on Windows x64. No UMB account required. The Windows companion and AI features are optional.
 
 ## Project status
 
-**UMB is at the MVP stage.** Version 0.12.0 is an open beta available only on GitHub. We're testing how tab management and typing assistance fit into everyday browsing. The interface is still basic. We plan to refine the design and add features as we learn what works. [Tell us what got in your way](https://github.com/pvnc228/unfuck-my-browser/issues).
+**UMB is at the MVP stage.** Version 0.13.0 is an open beta available only on GitHub. We're testing how tab management and typing assistance fit into everyday browsing. [What’s new in 0.13.0](docs/release.md) covers the redesigned popup, offline spelling improvements and optional editor completions. [Tell us what got in your way](https://github.com/pvnc228/unfuck-my-browser/issues).
 
 ## Get started
 
@@ -28,19 +28,19 @@ Try the Open Beta in a separate Chrome profile first. In **Quick start**, type `
 
 **Catches typing mistakes.** Get suggestions after a space, switch to automatic correction or turn it off. Press **Tab** to accept, **Esc** to dismiss and **Ctrl+Z** to undo a replacement. Choose English, Russian, German, French, Spanish or Italian dictionaries independently of the interface language. Keyboard layout correction works between English and Russian.
 
-**In the source build after 0.12.0**, press **Ctrl+Shift+Period** just after the space following a word to request an accented spelling, then **Tab** to accept. For example, type `schon ` and request `schön`. Both spellings are valid, so typing a space alone leaves `schon` unchanged. The shortcut uses the physical period key on a US keyboard. It checks enabled dictionaries locally and stays silent if multiple accent variants match. Two-edit suggestions also require Tab, even in automatic mode. With learning enabled, immediately undoing an edit makes future corrections of that spelling require confirmation until you remove the entry or it becomes an exception.
+**Request an accented spelling.** Press **Ctrl+Shift+Period** just after the space following a word to request an accented spelling, then **Tab** to accept. For example, type `schon ` and request `schön`. Both spellings are valid, so typing a space alone leaves `schon` unchanged. The shortcut uses the physical period key on a US keyboard. It checks enabled dictionaries locally and stays silent if multiple accent variants match. Two-edit suggestions also require Tab, even in automatic mode. With learning enabled, immediately undoing an edit makes future corrections of that spelling require confirmation until you remove the entry or it becomes an exception.
 
 **Offers optional completions.** Use Chrome’s built-in model where available, a local server or a cloud provider. Choose which sites are allowed, set spending limits and review the prompt before sending it to an external model. Providers may charge for requests.
 
-### Editor completions in the development build
+### Editor completions
 
-The 0.12.0 download still uses the popup for API requests. In a build from this branch, unlock the vault, configure an API provider, allow the site and save. At the end of a draft, press **Ctrl+Shift+Space** to preview the destination and prompt. Use **PgDn** to reach the end of a long preview and **PgUp** to review it. Press **Ctrl+Shift+Space** again to send once. The popup remains available if a site uses the shortcut.
+Unlock the vault, configure an API provider, allow the site and save. At the end of a draft, press **Ctrl+Shift+Space** to preview the destination and prompt. Use **PgDn** to reach the end of a long preview and **PgUp** to review it. Press **Ctrl+Shift+Space** again to send once. The popup remains available if a site uses the shortcut.
 
-**Tab** inserts the translucent suggestion, **Esc** dismisses it and **Ctrl+Z** undoes an insertion. Keep typing to cancel a pending suggestion. Cancellation cannot recall a request that has reached the provider.
+**Tab** inserts the highlighted suggestion, **Esc** dismisses it and **Ctrl+Z** undoes an insertion. Keep typing to cancel a pending suggestion. Cancellation cannot recall a request that has reached the provider.
 
 For automatic API requests, choose **Only listed sites**, enter exact hostnames, select **After 800 ms** or **Adaptive**, check the automatic sending option and confirm when saving. Each pause may cost money. Review the context and limits first. Masked prompts still wait for confirmation. Changes to model settings clear the checkbox. Save **Manual** to stop automatic requests.
 
-### Site presets in the development build
+### Site presets
 
 Open **Site presets** in model settings to edit a line, remove it, disable all presets or restore the defaults. Save your changes. Your own rule for the exact hostname takes priority. Global rules still apply. Presets describe the writing task and do not grant permission to send page text.
 
@@ -48,7 +48,7 @@ Choose **Site context** separately to include a video title and channel on `www.
 
 Support is experimental. UMB looks for specific comment, reply and compose fields. It skips unrecognized fields and rich editors with multiple text nodes. Missing or ambiguous context falls back to the draft. Signed-in editors were tested with simulated pages. Check the manual preview before enabling automatic requests.
 
-![UMB settings with the offline demo, six dictionaries and idle timer](docs/store-options.png)
+![UMB settings with the offline demo and six dictionaries](docs/store-options.png)
 
 ## Your data
 

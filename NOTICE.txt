@@ -8,7 +8,7 @@ Foundation, version 3 or (at your option) any later version. It comes
 without warranty, including merchantability or fitness for a particular
 purpose. See LICENSE. Project: https://github.com/pvnc228/unfuck-my-browser
 
-Obtain the matching umb-0.12.0-source.zip alongside the binary archives.
+Obtain the matching umb-0.13.0-source.zip alongside the binary archives.
 It includes build scripts, locked Rust sources (vendor/) and unmodified
 dictionary data (dictionaries/). See docs/install.md for build instructions.
 Third-party material retains its own terms. Both binary archives include

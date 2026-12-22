@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Unfuck My Browser",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "description": "Manage idle and duplicate tabs, recover saved sessions and correct spelling as you type. Optional model suggestions.",
   "icons": {"16": "mark-16.png", "20": "mark-20.png", "24": "mark-24.png", "32": "mark-32.png", "48": "mark-48.png", "128": "mark-128.png"},
   "permissions": ["tabs", "storage", "alarms", "idle"],
