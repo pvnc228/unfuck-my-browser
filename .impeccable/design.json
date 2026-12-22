@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T16:17:23Z",
+  "title": "Design System: Unfuck My Browser",
+  "extensions": {
+    "colorMeta": {
+      "graphite": {
+        "role": "neutral",
+        "displayName": "Graphite",
+        "canonical": "#18181b"
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface Graphite",
+        "canonical": "#222226"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink White",
+        "canonical": "#fafafa"
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Gray",
+        "canonical": "#bcbcc5"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Divider Gray",
+        "canonical": "#414147"
+      },
+      "lime": {
+        "role": "primary",
+        "displayName": "Signal Lime",
+        "canonical": "#a3e635"
+      },
+      "lime-tint": {
+        "role": "neutral",
+        "displayName": "Lime Tint",
+        "canonical": "#343e25"
+      },
+      "fault": {
+        "role": "tertiary",
+        "displayName": "Fault Coral",
+        "canonical": "#ffaba5"
+      },
+      "edge": {
+        "role": "neutral",
+        "displayName": "Edge Gray",
+        "canonical": "#91919b"
+      }
+    },
+    "typographyMeta": {
+      "body": {
+        "displayName": "Utility Body",
+        "purpose": "Control labels, navigation labels, helper copy, and status text."
+      },
+      "page-title": {
+        "displayName": "Page Title",
+        "purpose": "Main settings heading."
+      },
+      "section-title": {
+        "displayName": "Section Title",
+        "purpose": "Popup and settings section headings."
+      },
+      "mono": {
+        "displayName": "Utility Mono",
+        "purpose": "Numeric input, output value, and keyboard hints."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "static-state",
+        "value": "none",
+        "purpose": "P15 defines no CSS transitions or animations; hover changes brightness immediately and the toggle thumb moves directly."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "main-stack",
+        "value": "980px"
+      },
+      {
+        "name": "settings-stack",
+        "value": "650px"
+      },
+      {
+        "name": "wrap-controls",
+        "value": "390px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The compact lime action for unlock and dialog confirmation.",
+      "html": "<button class='ds-btn-primary'>Unlock</button>",
+      "css": ".ds-btn-primary { background: var(--accent, #a3e635); color: var(--on, #18181b); padding: 8px 14px; border: 0; border-radius: 6px; font: 600 14px/1.45 'Segoe UI', sans-serif; cursor: pointer; } .ds-btn-primary:hover { filter: brightness(.91); } .ds-btn-primary:focus-visible { outline: 3px solid var(--accent, #a3e635); outline-offset: 3px; }"
+    },
+    {
+      "name": "Toggle",
+      "kind": "input",
+      "refersTo": "toggle-on",
+      "description": "A 34px by 20px binary control for tab policy settings.",
+      "html": "<label class='ds-toggle-row'><span>Warn about duplicates</span><input class='ds-toggle' type='checkbox' checked></label>",
+      "css": ".ds-toggle-row { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 5px 0; color: var(--ink, #fafafa); cursor: pointer; font: 400 14px/1.45 'Segoe UI', sans-serif; } .ds-toggle-row > span { margin-right: auto; } .ds-toggle { appearance: none; flex: none; margin: 0 0 0 auto; width: 34px; height: 20px; background: var(--edge, #91919b); border: 2px solid transparent; border-radius: 12px; cursor: pointer; } .ds-toggle::before { content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--surface, #222226); } .ds-toggle:checked { background: var(--accent, #a3e635); } .ds-toggle:checked::before { transform: translateX(14px); background: var(--on, #18181b); } .ds-toggle:disabled { background: none; border: 2px dashed var(--edge, #91919b); cursor: default; } .ds-toggle:disabled::before { background: var(--edge, #91919b); } .ds-toggle-row:has(.ds-toggle:disabled) { color: var(--muted, #bcbcc5); cursor: default; } .ds-toggle:focus-visible { outline: 3px solid var(--accent, #a3e635); outline-offset: 3px; }"
+    },
+    {
+      "name": "Idle-Time Field",
+      "kind": "input",
+      "refersTo": "number-input",
+      "description": "The monospace numeric field for the minimum idle interval.",
+      "html": "<label class='ds-number-row'><span>Minimum idle time</span><span class='ds-number-control'><input class='ds-number-input' type='number' value='30' min='1' max='999' required><span>min</span></span></label>",
+      "css": ".ds-number-row { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 12px 0; border-bottom: 1px solid var(--line, #414147); color: var(--ink, #fafafa); font: 400 14px/1.45 'Segoe UI', sans-serif; } .ds-number-row > span:first-child { margin-right: auto; } .ds-number-control { display: flex; align-items: center; gap: 10px; color: var(--muted, #bcbcc5); white-space: nowrap; } .ds-number-input { width: 5em; color: var(--ink, #fafafa); background: var(--surface, #222226); border: 1px solid var(--edge, #91919b); border-radius: 6px; padding: 6px 10px; font: 14px/1.45 'Consolas', monospace; } .ds-number-input:focus-visible { outline: 3px solid var(--accent, #a3e635); outline-offset: 3px; }"
+    },
+    {
+      "name": "Settings Navigation",
+      "kind": "nav",
+      "refersTo": "navigation-active",
+      "description": "The compact icon rail with a single lime active item.",
+      "html": "<nav class='ds-nav'><div class='ds-nav-item ds-nav-item-active'><svg viewBox='0 0 24 24' aria-hidden='true'><rect x='3' y='5' width='18' height='15' rx='3'></rect><path d='M3 10h8l2-5'></path></svg><span>Tabs</span></div><div class='ds-nav-item'><svg viewBox='0 0 24 24' aria-hidden='true'><path d='M5 8V5h14v3M12 5v15m-4 0h8'></path></svg><span>Typing</span></div><div class='ds-nav-item'><svg viewBox='0 0 24 24' aria-hidden='true'><rect x='5' y='10' width='14' height='11' rx='2'></rect><path d='M8 10V7a4 4 0 0 1 8 0v3M12 14v3'></path></svg><span>Vault</span></div></nav>",
+      "css": ".ds-nav { display: grid; padding: 24px 12px; border-right: 1px solid var(--line, #414147); } .ds-nav-item { display: flex; align-items: center; gap: 10px; padding: 11px; color: var(--muted, #bcbcc5); font: 400 14px/1.45 'Segoe UI', sans-serif; } .ds-nav-item-active { color: var(--accent, #a3e635); background: var(--tint, #343e25); border-radius: 6px; } .ds-nav-item svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }"
+    },
+    {
+      "name": "Surface Card",
+      "kind": "card",
+      "refersTo": "surface",
+      "description": "A flat graphite container for a popup, settings group, or editor surface.",
+      "html": "<article class='ds-card'><header class='ds-card-header'>Unfuck My Browser</header><section class='ds-card-section'>Tab controls and local status</section></article>",
+      "css": ".ds-card { background: var(--paper, #222226); border-radius: 10px; color: var(--ink, #fafafa); overflow: hidden; } .ds-card-header { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 16px 18px; border-bottom: 1px solid var(--line, #414147); font: 600 14px/1.45 'Segoe UI', sans-serif; } .ds-card-section { padding: 14px 18px; font: 400 14px/1.45 'Segoe UI', sans-serif; }"
+    },
+    {
+      "name": "Connection Status",
+      "kind": "custom",
+      "description": "Muted checking state and coral connection failure with inline line icons.",
+      "html": "<div class='ds-status-stack'><p class='ds-status'><svg viewBox='0 0 24 24' aria-hidden='true'><circle cx='12' cy='12' r='9'></circle><path d='M12 7v5l4 2'></path></svg><span>Checking connection…</span></p><p class='ds-status ds-status-error'><svg viewBox='0 0 24 24' aria-hidden='true'><path d='M12 3 2 20h20ZM12 10v4m0 3v.1'></path></svg><span>Connection failed. Check the model URL.</span></p></div>",
+      "css": ".ds-status-stack { color: var(--muted, #bcbcc5); font: 400 14px/1.45 'Segoe UI', sans-serif; } .ds-status { display: flex; align-items: center; gap: 10px; min-height: 38px; margin: 0; } .ds-status-error { color: var(--fault, #ffaba5); } .ds-status svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Compact Windows controls for Chromium",
+    "overview": "Use the original U! mark and compact graphite controls. The light treatment is available for comparison only.",
+    "keyCharacteristics": [
+      "Compact graphite surfaces with a single lime action/state signal.",
+      "Segoe UI utility typography, 14px body baseline, compact 25px/18px headings.",
+      "Flat tonal layering, 1px dividers, and explicit keyboard focus.",
+      "Original U! mark geometry plus inline 19px line icons.",
+      "Static state changes with no transition or animation system."
+    ],
+    "rules": [
+      {
+        "name": "Lime",
+        "body": "Reserve lime for actions, focus and active states.",
+        "section": "colors"
+      },
+      {
+        "name": "Typography",
+        "body": "Use Segoe UI at 14px with 18px and 25px headings.",
+        "section": "typography"
+      },
+      {
+        "name": "Spacing",
+        "body": "Use 38px minimum rows and 18px panel insets.",
+        "section": "layout"
+      },
+      {
+        "name": "Surfaces",
+        "body": "Separate groups with surface tones and 1px dividers.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do reserve lime for active, enabled, selected, focused, or primary-action states.",
+      "Do use the original U! mark geometry and inline round-stroke icons for the reference controls.",
+      "Do keep surfaces flat, separated by the observed graphite tones and 1px dividers.",
+      "Do preserve the 3px focus outline with a 3px offset, including keyboard navigation.",
+      "Keep sample data fictional and local."
+    ],
+    "donts": [
+      "Don't treat the Chrome light comparison branch as the selected system or add its blue/white tokens to graphite surfaces.",
+      "Don't add shadows, animated transitions, icon fonts, or decorative lime accents.",
+      "Don't replace the U! geometry with a generic wordmark or a different icon family.",
+      "Don't promote the P15 comparison composition or fictional states into production behavior before P16."
+    ]
+  }
+}

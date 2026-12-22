@@ -1,0 +1,73 @@
+:root {
+  --bg:#18181b; --paper:#222226; --ink:#fafafa; --muted:#bcbcc5;
+  --line:#414147; --accent:#a3e635; --on:#18181b; --tint:#343e25;
+  --fault:#ffaba5; --edge:#91919b; --radius:10px; --row:38px; --pad:18px;
+  color-scheme:dark;
+}
+:root.light {
+  --bg:#eff3fa; --paper:#fff; --ink:#202124; --muted:#525963;
+  --line:#d6dbe2; --accent:#0b57d0; --on:#fff; --tint:#e1ecff;
+  --fault:#ab241c; --edge:#747981; --radius:18px; --row:46px; --pad:22px;
+  color-scheme:light;
+}
+* {box-sizing:border-box}
+body {margin:auto; max-width:1216px; padding:clamp(12px,3vw,40px); background:var(--bg); color:var(--ink); font:14px/1.45 "Segoe UI",sans-serif; overflow-wrap:anywhere}
+header,footer,label,p,nav>*,.sizes,h2 {display:flex; align-items:center; gap:10px}
+.tools {border-bottom:1px solid var(--line); padding-bottom:18px; flex-wrap:wrap; margin-bottom:30px}
+.tools strong {font-size:18px; margin-right:12px}
+.tools span {margin-left:auto; color:var(--muted)}
+main {display:grid; grid-template-columns:minmax(0,350px) minmax(0,1fr); gap:clamp(24px,4vw,60px)}
+.sizes {margin-bottom:16px; color:var(--muted)}
+article,dialog {background:var(--paper); border-radius:var(--radius); color:var(--ink)}
+article header {padding:16px var(--pad); font-weight:600; border-bottom:1px solid var(--line)}
+.settings header {flex-wrap:wrap}
+.settings header span {color:var(--muted); font-weight:400}
+section,footer,.states {padding:14px var(--pad)}
+section+section,article footer {border-top:1px solid var(--line)}
+h1,h2,h3,p {margin:0}
+h1 {font-size:25px; margin-bottom:18px; font-weight:600}
+h2 {font-size:18px; font-weight:600; margin-bottom:6px}
+h3 {font-size:14px; color:var(--muted); font-weight:600; margin-bottom:4px}
+svg {width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; flex:none}
+label {min-height:var(--row); padding:5px 0; cursor:pointer}
+label span:first-child {margin-right:auto}
+input[type=checkbox] {appearance:none; flex:none; margin:0 0 0 auto; width:34px; height:20px; background:var(--edge); border:2px solid transparent; border-radius:12px; cursor:pointer}
+input[type=checkbox]:before {content:""; display:block; background:var(--paper); width:16px; height:16px; border-radius:50%}
+input:checked {background:var(--accent)}
+input:checked:before {transform:translateX(14px); background:var(--on)}
+label:has(:disabled),input:disabled {color:var(--muted); cursor:default}
+input[type=checkbox]:disabled {background:none; border:2px dashed var(--edge)}
+input:disabled:before {background:var(--edge)}
+b {font-weight:400; white-space:nowrap; color:var(--muted)}
+output,input[type=number],kbd {font:14px Consolas,monospace}
+button,select,input[type=number],kbd {color:inherit; border-radius:6px; border:1px solid var(--edge); background:var(--paper); padding:6px 10px}
+input[type=number] {width:5em; color:var(--ink)}
+select,button {font:inherit; cursor:pointer; max-width:100%}
+button {background:var(--accent); color:var(--on); font-weight:600; border:none; padding:8px 14px; margin-left:auto}
+.light button {border-radius:24px}
+button:hover {filter:brightness(.91)}
+:focus-visible {outline:3px solid var(--accent); outline-offset:3px}
+.states {color:var(--muted)}
+.states p {min-height:var(--row)}
+.error {color:var(--fault)}
+.split {display:grid; grid-template-columns:29% 1fr}
+nav {padding:24px 12px; border-right:1px solid var(--line)}
+nav>* {padding:11px; color:var(--muted)}
+nav strong {color:var(--accent); background:var(--tint); border-radius:6px}
+.light nav strong {border-radius:24px}
+.split section {padding:28px}
+.split label {padding:12px 0; border-bottom:1px solid var(--line)}
+.split p {color:var(--muted); margin-top:14px}
+.editor {margin-top:32px}
+.editor div {padding:26px; font-size:19px}
+.suffix {color:var(--muted); border-left:2px solid var(--accent); padding-left:2px}
+.editor footer {font-size:13px; color:var(--muted); flex-wrap:wrap}
+kbd {padding:1px 5px; color:var(--ink)}
+kbd+span {margin-right:10px}
+dialog {border:1px solid var(--edge); max-width:min(360px,90vw); padding:24px}
+dialog p {margin:16px 0}
+dialog::backdrop {background:#0007}
+@media(max-width:980px) {main {grid-template-columns:1fr} aside {width:min(350px,100%); margin:auto}}
+@media(max-width:650px) {.split {display:block} nav {display:flex; flex-wrap:wrap; border:none; padding:8px} .split section {padding:16px} .tools span {margin-left:0}}
+@media(max-width:390px) {footer,label {flex-wrap:wrap} label span:first-child {flex:1 1 45%} .popup header {flex-wrap:wrap}}
+@media(forced-colors:active) {input[type=checkbox] {appearance:auto} input[type=checkbox]:before {display:none} button {border:1px solid ButtonText}}
