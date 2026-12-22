@@ -71,3 +71,60 @@ dialog::backdrop {background:#0007}
 @media(max-width:650px) {.split {display:block} nav {display:flex; flex-wrap:wrap; border:none; padding:8px} .split section {padding:16px} .tools span {margin-left:0}}
 @media(max-width:390px) {footer,label {flex-wrap:wrap} label span:first-child {flex:1 1 45%} .popup header {flex-wrap:wrap}}
 @media(forced-colors:active) {input[type=checkbox] {appearance:auto} input[type=checkbox]:before {display:none} button {border:1px solid ButtonText}}
+
+/* Slash keeps the text upright on angled controls. */
+.slash article {
+  border-radius:0;
+  clip-path:polygon(0 0,calc(100% - 25px) 0,100% 25px,100% 100%,24px 100%,0 calc(100% - 24px));
+}
+.slash article header {
+  position:relative; isolation:isolate; border:0; color:var(--bg);
+  font-weight:700; font-size:16px; padding-right:60px;
+}
+.slash article header:before,.slash article header:after {
+  content:""; position:absolute; inset:0 40px 0 0; background:var(--accent); z-index:-1;
+  clip-path:polygon(0 0,100% 0,calc(100% - 30px) 100%,0 100%);
+}
+.slash article header:after {
+  inset:0 22px 0 auto; width:40px;
+  clip-path:polygon(30px 0,100% 0,10px 100%,0 100%);
+}
+.slash .settings header span {color:inherit; font-weight:600}
+.slash h1,.slash h2 {font-weight:700; font-style:italic}
+.slash h2 {font-size:21px; line-height:26px}
+.slash h2 svg {color:var(--accent)}
+.slash section+section {
+  background:#29292e; border:0; padding-top:17px;
+  clip-path:polygon(0 0,56% 0,calc(56% + 13px) 9px,100% 9px,100% 100%,0 100%);
+}
+.slash input[type=checkbox] {width:38px; border-radius:1px; transform:skewX(-22deg); margin-right:4px}
+.slash input[type=checkbox]:before {width:12px; border-radius:0}
+.slash input:checked:before {transform:translateX(22px)}
+.slash button {
+  position:relative; isolation:isolate; background:none; padding:8px 24px;
+  font-weight:700; border-radius:0; flex:none; max-width:100%;
+}
+.slash button:before {
+  content:""; position:absolute; inset:0 9px; transform:skewX(-22deg);
+  background:var(--accent); z-index:-1;
+}
+.slash footer {padding-left:24px; flex-wrap:wrap}
+.slash kbd {border-radius:0; transform:skewX(-12deg)}
+.slash .suffix {
+  display:inline-block; max-width:100%; border:0; background:var(--accent);
+  color:var(--bg); padding:1px 10px;
+  clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%);
+}
+.slash nav strong {border-radius:0; padding-right:22px; clip-path:polygon(0 0,100% 0,calc(100% - 16px) 100%,0 100%)}
+.slash input[type=number],.slash dialog {border-radius:0}
+.slash .editor div {padding:20px 26px 20px 18px; font-size:16px}
+.slash .editor footer {gap:7px}
+.slash kbd+span {margin-right:4px}
+@media(max-width:390px) {
+  .slash article header {font-size:14px}
+}
+@media(forced-colors:active) {
+  .slash input[type=checkbox] {transform:none}
+  .slash button {background:ButtonFace}
+  .slash button:before,.slash article header:before,.slash article header:after {display:none}
+}
