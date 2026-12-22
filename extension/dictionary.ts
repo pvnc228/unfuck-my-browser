@@ -1,8 +1,26 @@
-import init, { confidence, eligible_word, promote } from "./generated/umb_wasm.js";
+import init, { type Lexicon, confidence, eligible_word, promote } from "./generated/umb_wasm.js";
 
-// Short length changes can turn slang or an unaccented word into a different word.
-export function manualOnly(word: string, primary?: string) {
-  return !primary || (word.length < 6 && primary.length !== word.length);
+export function rank(lex: Lexicon, word: string) {
+  if (lex.known(word)) return;
+  const primary = lex.correct(word);
+  // Preserve short repairs such as helo → hello over unrelated accented forms.
+  const accent = !primary || word.length > 4 ? lex.accent(word) : undefined;
+  if (accent) return { replacement: accent, manual: true };
+  if (primary) {
+    // Primary results are limited to layout, swaps, repeats or one letter.
+    const layout = /^\p{Script=Cyrillic}/u.test(word) !== /^\p{Script=Cyrillic}/u.test(primary);
+    const swap = word.length === primary.length && [...word].sort().join("") === [...primary].sort().join("");
+    const repeat = word.length !== primary.length &&
+      word.replace(/(.)\1+/gu, "$1") === primary.replace(/(.)\1+/gu, "$1");
+    if (layout || swap || repeat) {
+      const conflict = !layout && lex.competing(word, primary);
+      return { replacement: primary, manual: conflict || (repeat && word.length < 7) };
+    }
+  }
+  const common = lex.common(word);
+  if (common && common !== primary) return { replacement: common, manual: true };
+  if (primary) return { replacement: primary, manual: lex.unique_root(word) !== primary };
+  return { replacement: lex.suggest(word), manual: true };
 }
 
 type Entry = {

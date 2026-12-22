@@ -1,4 +1,4 @@
-import { manualOnly } from "./dictionary.js";
+import { rank } from "./dictionary.js";
 import { personalize, typingAccess } from "./vault.js";
 import init, { Lexicon } from "./generated/umb_wasm.js";
 import { dictionaries, dictionaryDefaults } from "./languages.js";
@@ -40,6 +40,11 @@ function dictionary() {
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message?.type !== "correct") return false;
   const word = message.word;
+  if ((message.accent === true && message.knownOnly === true) ||
+      (message.proof !== undefined && (message.accent === true || message.knownOnly === true))) {
+    reply(null);
+    return false;
+  }
   if (sender.id === chrome.runtime.id && sender.url === chrome.runtime.getURL("options.html") &&
       sender.frameId === 0 && !sender.tab?.incognito && typeof word === "string" && /^\p{L}{4,32}$/u.test(word)) {
     const pending = dictionary();
@@ -51,6 +56,12 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       typeof word !== "string" || !(message.knownOnly === true ? /^\p{L}{2,32}$/u : /^\p{L}{4,32}$/u).test(word)) {
     reply(null);
     return false;
+  }
+  if (message.accent === true) {
+    const pending = dictionary();
+    pending.then(lex => reply(loading === pending ? { replacement: lex.accent(word), manual: true } : null))
+      .catch(() => reply(null));
+    return true;
   }
   if (message.knownOnly === true) {
     const pending = dictionary();
@@ -65,10 +76,10 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   }
   const pending = dictionary();
   Promise.all([pending, typingAccess()]).then(([lex, access]) => {
-    if (pending !== loading || lex.known(word)) return reply(null);
-    const primary = lex.correct(word);
-    const replacement = primary ?? lex.suggest(word);
-    const manual = manualOnly(word, primary);
+    if (pending !== loading) return reply(null);
+    const ranked = rank(lex, word);
+    if (!ranked) return reply(null);
+    const { replacement, manual } = ranked;
     const respond = (result: { replacement?: string; manual?: boolean } | null) =>
       reply(result && manual ? { ...result, manual: true } : result);
     if (!id) return respond({ replacement });

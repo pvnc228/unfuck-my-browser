@@ -72,7 +72,7 @@ if (process.argv.includes("--probe")) {
   }
   process.exit();
 }
-const { manualOnly } = await import(pathToFileURL(file("dictionary.js")));
+const { manualOnly, rank } = await import(pathToFileURL(file("dictionary.js")));
 // Columns: double swap, swap + neighbor, neighbor, repeat, swap, omission,
 // accent, fictional name, slang, correct. + hit, - miss, ! wrong auto, ? wrong manual.
 const baseline = {
@@ -103,15 +103,24 @@ for (const [lang, [w, plain, accent, name, slang]] of Object.entries(held)) {
     const expected = i < 6 ? w : i === 6 ? accent : undefined;
     for (let n = 0; n < 6; n++) {
       const t = performance.now();
-      const primary = lex.correct(input);
-      const top = primary ?? lex.suggest?.(input);
-      const auto = primary && !manualOnly?.(input, primary);
+      const primary = rank ? undefined : lex.correct(input);
+      const choice = rank?.(lex, input);
+      const top = rank
+        ? choice?.replacement
+        : (primary ?? lex.suggest?.(input));
+      const auto = rank
+        ? choice && !choice.manual
+        : primary && !manualOnly?.(input, primary);
+      if (rank && i === 6) {
+        assert.equal(lex.accent(input), accent);
+        assert(!auto);
+      }
       if (n) times.push(performance.now() - t);
       else result.push(top === expected ? "+" : !top ? "-" : auto ? "!" : "?");
     }
   }
   console.log(lang, result.join(""));
-  if (!manualOnly) {
+  if (!manualOnly && !rank) {
     assert.equal(result.join(""), baseline[lang]);
     continue;
   }

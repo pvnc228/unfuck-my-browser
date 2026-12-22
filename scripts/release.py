@@ -44,7 +44,7 @@ for binary in ("dist/generated/umb_wasm_bg.wasm", "target/release/umb-native.exe
 metadata = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", "--format-version", "1"]))
 common = {name: Path(name) for name in ("LICENSE", "NOTICE.txt", "docs/install.md", "docs/privacy.md")}
 source = dict(common)
-for name in ("Cargo.toml", "Cargo.lock", "package.json", "package-lock.json", "tsconfig.json",
+for name in ("crates/umb-core/common.txt", "Cargo.toml", "Cargo.lock", "package.json", "package-lock.json", "tsconfig.json",
              "scripts/native.ps1", "scripts/build.mjs", "scripts/release.py", "scripts/artwork.py",
              "extension/guard.js", "extension/manifest.json", "extension/ui.css", "extension/icon.png"):
     source[name] = Path(name)

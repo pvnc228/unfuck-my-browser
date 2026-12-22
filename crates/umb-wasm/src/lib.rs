@@ -35,6 +35,18 @@ impl Lexicon {
     pub fn known(&self, word: &str) -> bool {
         self.0.known(word)
     }
+    pub fn competing(&self, word: &str, primary: &str) -> bool {
+        self.0.competing(word, primary)
+    }
+    pub fn common(&self, word: &str) -> Option<String> {
+        self.0.common(word)
+    }
+    pub fn unique_root(&self, word: &str) -> Option<String> {
+        self.0.unique_root(word)
+    }
+    pub fn accent(&self, word: &str) -> Option<String> {
+        self.0.accent(word)
+    }
     pub fn suggest(&self, word: &str) -> Option<String> {
         self.0.suggest(word)
     }

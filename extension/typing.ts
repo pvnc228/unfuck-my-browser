@@ -667,7 +667,7 @@
       previousInput = undefined;
       select(last.node, last.end, last.end);
       if (undoGesture && last.proof && host === last.host) {
-        const word = last.snapshot.slice(last.start, last.end - 1);
+        const word = last.snapshot.slice(last.start, last.end - 1).normalize("NFC");
         await chrome.runtime.sendMessage({ type: "correct", word, proof: last.proof }).catch(() => {});
       }
       return;
@@ -676,27 +676,36 @@
     const interval = priorInput?.host === host ? Math.max(0, inputAt - priorInput.at) : 0;
     previousInput = { host, at: inputAt };
     if (event.data?.trim() && document.hasFocus()) scheduleAuto(host, inputAt, interval);
-    if (event.data !== " " || !allowed(host)) return;
+    if (event.data === " " && allowed(host)) await checkWord(host);
+  }, true);
+
+  async function checkWord(host: HTMLElement, shortcut?: KeyboardEvent) {
     const pos = position(host);
     if (!pos || pos.start !== pos.end) return;
     const { node, end } = pos;
     const value = text(node);
-    const match = /(?:^|\s)(\p{L}{4,32})[ \u00a0]$/u.exec(value.slice(Math.max(0, end - 66), end));
+    const match = /(?:^|\s)([\p{L}\p{M}]{4,64})[ \u00a0]$/u.exec(value.slice(Math.max(0, end - 66), end));
     if (!match) return;
-    const word = match[1];
-    const start = end - word.length - 1;
+    const word = match[1].normalize("NFC");
+    if (!/^\p{L}{4,32}$/u.test(word)) return;
+    const start = end - match[1].length - 1;
     if (!boundary(host, node, value, start)) return;
+    if (shortcut) {
+      shortcut.preventDefault();
+      shortcut.stopImmediatePropagation();
+      cancel();
+    }
     const edit: Edit = { host, node, start, end, snapshot: value };
     const request = revision;
     try {
-      const response = await chrome.runtime.sendMessage({ type: "correct", word });
+      const response = await chrome.runtime.sendMessage({ type: "correct", word, accent: shortcut ? true : undefined });
       const replacement = response?.replacement;
       edit.proof = response?.proof;
       if (!replacement || request !== revision || !current(edit)) return;
       if (mode === "auto" && !response.manual) apply(edit, replacement);
       else suggest(edit, replacement);
     } catch { /* The extension may have been reloaded. Leave the text alone. */ }
-  }, true);
+  }
 
   window.addEventListener("keydown", event => {
     if (!event.isTrusted) return;
@@ -708,6 +717,12 @@
       return;
     }
     if (event.key === "Control" || event.key === "Shift") return;
+    if (event.code === "Period" && event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey &&
+        !event.repeat && !event.isComposing && !event.defaultPrevented && event.target instanceof HTMLElement &&
+        allowed(event.target)) {
+      void checkWord(event.target, event);
+      return;
+    }
     if (event.code === "Space" && event.ctrlKey && event.shiftKey && !event.altKey && !event.metaKey &&
         !event.isComposing && !event.defaultPrevented && !composing && event.target instanceof HTMLElement &&
         (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target.isContentEditable)) {

@@ -28,6 +28,8 @@ Try the Open Beta in a separate Chrome profile first. In **Quick start**, type `
 
 **Catches typing mistakes.** Get suggestions after a space, switch to automatic correction or turn it off. Press **Tab** to accept, **Esc** to dismiss and **Ctrl+Z** to undo a replacement. Choose English, Russian, German, French, Spanish or Italian dictionaries independently of the interface language. Keyboard layout correction works between English and Russian.
 
+**In the source build after 0.12.0**, press **Ctrl+Shift+Period** just after the space following a word to request an accented spelling, then **Tab** to accept. For example, type `schon ` and request `schön`. Both spellings are valid, so typing a space alone leaves `schon` unchanged. The shortcut uses the physical period key on a US keyboard. It checks enabled dictionaries locally and stays silent if multiple accent variants match. Two-edit suggestions also require Tab, even in automatic mode. With learning enabled, immediately undoing an edit makes future corrections of that spelling require confirmation until you remove the entry or it becomes an exception.
+
 **Offers optional completions.** Use Chrome’s built-in model where available, a local server or a cloud provider. Choose which sites are allowed, set spending limits and review the prompt before sending it to an external model. Providers may charge for requests.
 
 ### Editor completions in the development build

@@ -2,6 +2,7 @@ import { runInNewContext } from "node:vm";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { rank } from "../dist/dictionary.js";
 import init, { Lexicon } from "../dist/generated/umb_wasm.js";
 
 test("six packaged dictionaries, layout, spelling and worker memory", async () => {
@@ -18,6 +19,20 @@ test("six packaged dictionaries, layout, spelling and worker memory", async () =
   italian.add(readFileSync("dist/it.aff", "utf8"), "1\nabbacchiare/AT\n");
   assert.ok(italian.known("l'abbacchio"));
   italian.free();
+  for (const [plain, accented] of [
+    ["cafe", "café"], ["елочка", "ёлочка"], ["schon", "schön"], ["manana", "mañana"],
+    ["facade", "façade"], ["garcon", "garçon"], ["съемка", "съёмка"], ["camion", "camión"],
+    ["deja", "déjà"], ["telephone", "téléphone"]
+  ]) {
+    assert.equal(lex.accent(plain), accented, plain);
+    if (lex.known(plain)) assert.equal(rank(lex, plain), undefined);
+  }
+  for (const word of ["telefono", "resume"]) assert.equal(lex.accent(word), undefined);
+  for (const [word, replacement] of [
+    ["ecole", "école"], ["citta", "città"], ["francais", "français"], ["bautifl", "beautiful"],
+    ["cmopuetr", "computer"], ["conpuetr", "computer"], ["спосибо", "спасибо"]
+  ]) assert.deepEqual(rank(lex, word), { replacement, manual: true });
+  for (const word of ["moeto", "mlaie", "neesto"]) assert(rank(lex, word).manual);
   const lookup = performance.now();
   for (const [bad, good] of [
     ["ghbdtn", "привет"], ["руддщ", "hello"], ["првиет", "привет"],

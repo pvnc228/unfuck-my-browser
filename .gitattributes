@@ -15,3 +15,4 @@ NOTICE.txt text eol=lf
 docs/install.md text eol=lf
 docs/privacy.md text eol=lf
 *.png binary
+crates/umb-core/common.txt text eol=lf

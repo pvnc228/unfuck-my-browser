@@ -77,7 +77,7 @@ async def check_editing(ctx, options, stop_worker):
     await page.keyboard.insert_text("руддщ")
     await key("Space")
     await page.wait_for_function("document.querySelector('#a').value === 'hello '")
-    for bad, good in [("првиет","привет"), ("клавитура","клавиатура"), ("спосибо","спасибо"), ("Fensetr","Fenster"), ("bnojour","bonjour"),
+    for bad, good in [("првиет","привет"), ("клавитура","клавиатура"), ("Fensetr","Fenster"), ("bnojour","bonjour"),
                       ("maañna","mañana")]:
         await a.fill("")
         await page.keyboard.insert_text(bad)
@@ -99,7 +99,39 @@ async def check_editing(ctx, options, stop_worker):
         assert await a.evaluate("e => e.selectionStart") == len(good) + 1
         await key("Control+z")
         assert await a.input_value() == bad + " "
-    for word in ["ecole", "citta", "yeet", "digga", "helo"]:
+    for plain, accented in [("deja", "déjà"), ("telephone", "téléphone"), ("cafe", "café"), ("елочка", "ёлочка"), ("schon", "schön"),
+                            ("manana", "mañana"), ("ecole", "école"), ("citta", "città")]:
+        await a.fill(plain)
+        await key("Space")
+        if plain not in ("ecole", "citta"):
+            await page.wait_for_timeout(200)
+            if plain not in ("deja", "telephone"):
+                assert not await page.locator(tip).count()
+            await key("Control+Shift+Period")
+        await page.wait_for_selector(tip)
+        assert await a.input_value() == plain + " "
+        await key("Tab")
+        assert await a.input_value() == accented + " "
+        await key("Control+z")
+        assert await a.input_value() == plain + " "
+    await a.fill("telefono ")
+    await key("Control+Shift+Period")
+    await page.wait_for_timeout(200)
+    assert not await page.locator(tip).count()
+    await a.fill("e\u0301cloe")
+    await key("Space")
+    await page.wait_for_function("document.querySelector('#a').value === 'école '")
+    await key("Control+z")
+    assert await a.input_value() == "e\u0301cloe "
+    assert await a.evaluate("e => e.selectionStart") == 7
+    for bad, good in [("спосибо", "спасибо"), ("bautifl", "beautiful"), ("прздик", "праздник")]:
+        await a.fill(bad)
+        await key("Space")
+        await page.wait_for_selector(tip)
+        assert await a.input_value() == bad + " "
+        await key("Tab")
+        assert await a.input_value() == good + " "
+    for word in ["yeet", "digga", "helo", "moeto", "neesto", "mlaie"]:
         await a.fill("")
         await page.keyboard.type(word + " ")
         await page.wait_for_selector(tip)
