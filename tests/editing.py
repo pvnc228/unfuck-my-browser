@@ -78,13 +78,53 @@ async def check_editing(ctx, options, stop_worker):
     await key("Space")
     await page.wait_for_function("document.querySelector('#a').value === 'hello '")
     for bad, good in [("првиет","привет"), ("клавитура","клавиатура"), ("спосибо","спасибо"), ("Fensetr","Fenster"), ("bnojour","bonjour"),
-                      ("maañna","mañana"), ("ciaao","ciao")]:
+                      ("maañna","mañana")]:
         await a.fill("")
         await page.keyboard.insert_text(bad)
         await key("Space")
         await page.wait_for_function("word => document.querySelector('#a').value === word+' '", arg=good)
         await key("Control+z")
         assert await a.input_value() == bad+" "
+    for bad, good in [("ciaao", "ciao"), ("boon", None), ("cmopuetr", "computer"), ("conpuetr", "computer")]:
+        await a.fill("")
+        await page.keyboard.type(bad + " ")
+        if good is None:
+            await page.wait_for_timeout(200)
+            assert not await page.locator(tip).count()
+            continue
+        await page.wait_for_selector(tip)
+        assert await a.input_value() == bad + " "
+        await key("Tab")
+        assert await a.input_value() == good + " "
+        assert await a.evaluate("e => e.selectionStart") == len(good) + 1
+        await key("Control+z")
+        assert await a.input_value() == bad + " "
+    for word in ["ecole", "citta", "yeet", "digga", "helo"]:
+        await a.fill("")
+        await page.keyboard.type(word + " ")
+        await page.wait_for_selector(tip)
+        assert await a.input_value() == word + " "
+        await key("Escape")
+    samples = []
+    for _ in range(25):
+        await a.fill("conpuetr")
+        await a.evaluate("""e => {
+            window.elapsed = new Promise(resolve => {
+                e.addEventListener("input", event => {
+                    const observer = new MutationObserver(() => {
+                        if (!document.querySelector("[data-umb-correction]")) return;
+                        observer.disconnect();
+                        requestAnimationFrame(() => resolve(performance.now() - event.timeStamp));
+                    });
+                    observer.observe(document.documentElement, { childList: true });
+                }, {once: true});
+            });
+        }""")
+        await key("Space")
+        await page.wait_for_selector(tip)
+        samples.append(await page.evaluate("window.elapsed"))
+        await key("Escape")
+    print("P14: warm suggestion median/p95 ms", sorted(samples)[12], sorted(samples)[23], flush=True)
     await a.evaluate("e => e.maxLength = 5")
     await a.fill("")
     await page.keyboard.type("helo ")
@@ -102,6 +142,14 @@ async def check_editing(ctx, options, stop_worker):
     await page.keyboard.insert_text("ghbdtn ")
     await page.wait_for_timeout(150)
     assert await a.input_value() == "ghbdtn "
+    await a.fill("")
+    ime = await ctx.new_cdp_session(page)
+    await ime.send("Input.imeSetComposition", {"text": "cmopuetr ", "selectionStart": 9, "selectionEnd": 9})
+    await page.wait_for_timeout(200)
+    assert await a.input_value() == "cmopuetr "
+    assert not await page.locator(tip).count()
+    await ime.send("Input.insertText", {"text": "cmopuetr "})
+    await ime.detach()
     await a.fill("")
     await a.dispatch_event("compositionstart")
     await page.keyboard.type("ghbdtn ")

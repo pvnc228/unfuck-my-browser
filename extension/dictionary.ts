@@ -1,5 +1,10 @@
 import init, { confidence, eligible_word, promote } from "./generated/umb_wasm.js";
 
+// Short length changes can turn slang or an unaccented word into a different word.
+export function manualOnly(word: string, primary?: string) {
+  return !primary || (word.length < 6 && primary.length !== word.length);
+}
+
 type Entry = {
   word: string; seen: number; reversals: number; score: number; accepted: boolean;
 };

@@ -375,6 +375,12 @@ async def api(root, pw):
         await page.keyboard.press(chord)
         await page.keyboard.press("Tab")
         assert await field.input_value() == "привет "
+        await field.fill("")
+        await page.keyboard.type("cmopuetr ")
+        await page.locator("[data-umb-correction]").wait_for()
+        await page.keyboard.press(chord)
+        await page.keyboard.press("Tab")
+        assert await field.input_value() == "computer "
         assert len(calls) == 3
         await options.locator("#ai-trigger").select_option("adaptive")
         assert not await auto.is_checked()

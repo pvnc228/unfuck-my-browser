@@ -1,3 +1,4 @@
+import { manualOnly } from "./dictionary.js";
 import { personalize, typingAccess } from "./vault.js";
 import init, { Lexicon } from "./generated/umb_wasm.js";
 import { dictionaries, dictionaryDefaults } from "./languages.js";
@@ -65,9 +66,13 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   const pending = dictionary();
   Promise.all([pending, typingAccess()]).then(([lex, access]) => {
     if (pending !== loading || lex.known(word)) return reply(null);
-    const replacement = lex.correct(word);
-    if (!id) return reply({ replacement });
-    personalize(access, id, word, replacement, undefined, reply);
+    const primary = lex.correct(word);
+    const replacement = primary ?? lex.suggest(word);
+    const manual = manualOnly(word, primary);
+    const respond = (result: { replacement?: string; manual?: boolean } | null) =>
+      reply(result && manual ? { ...result, manual: true } : result);
+    if (!id) return respond({ replacement });
+    personalize(access, id, word, replacement, undefined, respond);
   }).catch(() => reply(null));
   return true;
 });

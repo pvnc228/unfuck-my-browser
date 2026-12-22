@@ -35,6 +35,9 @@ impl Lexicon {
     pub fn known(&self, word: &str) -> bool {
         self.0.known(word)
     }
+    pub fn suggest(&self, word: &str) -> Option<String> {
+        self.0.suggest(word)
+    }
     pub fn correct(&self, word: &str) -> Option<String> {
         self.0.correct(word)
     }

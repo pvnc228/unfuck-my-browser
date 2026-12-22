@@ -82,6 +82,59 @@ impl Lexicon {
         best
     }
 
+    /// Second pass after correct abstains. Never use these results for automatic edits.
+    pub fn suggest(&self, word: &str) -> Option<String> {
+        if !eligible_word(word) || !(6..=12).contains(&word.chars().count()) || self.known(word) {
+            return None;
+        }
+        let mut letters: Vec<_> = word.chars().collect();
+        let mut best = None;
+        let mut check =
+            |chars: &[char]| self.consider(&chars.iter().collect::<String>(), &mut best);
+        for i in 0..letters.len() - 1 {
+            if letters[i] == letters[i + 1] {
+                continue;
+            }
+            letters.swap(i, i + 1);
+            for j in i + 2..letters.len() - 1 {
+                if letters[j] == letters[j + 1] {
+                    continue;
+                }
+                letters.swap(j, j + 1);
+                check(&letters)?;
+                letters.swap(j, j + 1);
+            }
+            for j in 0..letters.len() {
+                if j == i || j == i + 1 {
+                    continue;
+                }
+                let original = letters[j];
+                for row in [
+                    "qwertyuiop",
+                    "asdfghjkl",
+                    "zxcvbnm",
+                    "йцукенгшщзхъ",
+                    "фывапролджэ",
+                    "ячсмитьбю",
+                ] {
+                    if let Some((left, right)) = row.split_once(original) {
+                        for c in [left.chars().next_back(), right.chars().next()]
+                            .into_iter()
+                            .flatten()
+                        {
+                            letters[j] = c;
+                            check(&letters)?;
+                        }
+                        letters[j] = original;
+                        break;
+                    }
+                }
+            }
+            letters.swap(i, i + 1);
+        }
+        best
+    }
+
     fn consider(&self, candidate: &str, best: &mut Option<String>) -> Option<()> {
         if self.known(candidate) {
             if best.as_deref().is_some_and(|s| s != candidate) {
@@ -197,4 +250,24 @@ fn demo_completes_only_the_example() {
         Some("Hello world")
     );
     assert_eq!(demo_suggestion(&lexicon, "Hello there"), None);
+}
+
+#[test]
+fn second_pass_is_bounded_and_abstains_on_ties() {
+    let mut lex = Lexicon::default();
+    lex.add("SET UTF-8\n", "3\ncomputer\narbeiten\nabrieten\n")
+        .unwrap();
+    for word in ["cmopuetr", "conpuetr"] {
+        assert_eq!(lex.correct(word), None);
+        assert_eq!(lex.suggest(word).as_deref(), Some("computer"));
+    }
+    for word in [
+        "abreietn",
+        "computer",
+        "abcde",
+        "abcdefghijklm",
+        "cmopuetr!",
+    ] {
+        assert_eq!(lex.suggest(word), None);
+    }
 }

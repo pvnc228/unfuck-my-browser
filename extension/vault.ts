@@ -242,7 +242,7 @@ export function typingAccess() {
 
 // Only the most recent suggestion in a document can receive feedback.
 export function personalize(access: number | undefined, documentId: string, word: string, replacement: string | undefined,
-  proof: string | undefined, reply: (value: unknown) => void) {
+  proof: string | undefined, reply: (value: { replacement?: string; manual?: boolean; proof?: string } | null) => void) {
   const fallback = () => reply(proof ? null : { replacement });
   if (access !== typingGeneration) return fallback();
   serialize(async ticket => {
@@ -265,7 +265,8 @@ export function personalize(access: number | undefined, documentId: string, word
     const token = crypto.randomUUID();
     if (feedback.size >= 64) feedback.delete(feedback.keys().next().value!);
     feedback.set(documentId, { word, proof: token });
-    reply({ replacement, proof: token });
+    const manual = data.entries.some(e => e.word === word && e.reversals > 0);
+    reply({ replacement, proof: token, manual });
   }, fallback);
 }
 

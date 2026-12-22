@@ -14,6 +14,7 @@ from vault import inspect, stop_worker, vault
 async def run(root, pw):
     shutil.copytree("dist", root / "extension")
     ctx, _, options = await launch(pw, root)
+    await ctx.set_offline(True)
     page = await ctx.new_page()
     await page.goto(BASE + "words")
     await page.evaluate("document.body.innerHTML='<textarea></textarea>'")
@@ -90,10 +91,23 @@ async def run(root, pw):
         next(e for e in (await data())["entries"] if e["word"] == "maañna")["reversals"]
         == 0
     )
+    await options.select_option("#typing", "auto")
+    await reverse("brwoser", auto=True)
+    await wait_entry("brwoser", reversals=1)
+    await type_word("brwoser")
+    await tip.wait_for()
+    assert await field.input_value() == "brwoser "
+    await mode("off")
+    await reverse("brwoser", auto=True)
+    await wait_entry("brwoser", reversals=1)
+    await mode("confirm")
+    await vault(options, "dictionary", op="remove", word="brwoser")
+    await reverse("brwoser", auto=True)
+    await wait_entry("brwoser", reversals=1, seen=1)
     await mode("auto")
     await options.select_option("#typing", "auto")
     for n in (1, 2):
-        await reverse("hlelo", auto=True)
+        await reverse("hlelo", auto=n == 1)
         await wait_entry("hlelo", seen=n, reversals=n, accepted=n == 2)
     await stop_worker(ctx, options)
     await type_word("hlelo")

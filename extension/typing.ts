@@ -693,7 +693,7 @@
       const replacement = response?.replacement;
       edit.proof = response?.proof;
       if (!replacement || request !== revision || !current(edit)) return;
-      if (mode === "auto") apply(edit, replacement);
+      if (mode === "auto" && !response.manual) apply(edit, replacement);
       else suggest(edit, replacement);
     } catch { /* The extension may have been reloaded. Leave the text alone. */ }
   }, true);
