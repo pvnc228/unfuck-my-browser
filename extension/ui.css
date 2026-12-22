@@ -1,52 +1,135 @@
-body { margin: 0; color: #202124; background: white; font: 14px/1.5 "Segoe UI", sans-serif; }
-.popup { width: 340px; }
-.options { background: #f1f3f4; }
-.options main { max-width: 520px; margin: 8vh auto; border: 1px solid #dadce0; border-radius: 12px; }
-main { background: white; padding: 20px; }
-header { color: #51565d; font-weight: 600; }
-h1 { margin: 14px 0 4px; font-size: 20px; font-weight: 600; }
-p { margin: 0; }
-code { white-space: nowrap; background: #eef2fa; padding: 1px 5px; border-radius: 4px; }
-output { display: block; margin: 16px 0; border-block: 1px solid #ddd; padding: 12px 0; color: #51565d; }
-[data-state=ok] { color: #137333; }
-[data-state=error] { color: #b3261e; }
-footer { display: flex; gap: 10px; }
-button { font: inherit; font-weight: 600; border: 1px solid #c4c7c5; border-radius: 20px;
-  padding: 7px 16px; background: white; color: #0b57d0; cursor: pointer; }
-#run { background: #0b57d0; color: white; border-color: transparent; }
-button:hover { box-shadow: 0 1px 4px #0003; }
-button:focus-visible { outline: 3px solid #174ea6; outline-offset: 3px; }
-button[aria-disabled] { cursor: progress; }
-
-h2 { font-size: 15px; margin: 18px 0 6px; }
-label { display: block; padding: 6px 0; overflow-wrap: anywhere; }
-input[type=checkbox] { vertical-align: middle; accent-color: #0b57d0; }
-input[type=number], select { font: inherit; padding: 6px; border: 1px solid #aaa; border-radius: 6px; }
-input[type=number] { width: 9em; }
-fieldset, form { margin: 12px 0; border: 1px solid #dadce0; border-radius: 8px; padding: 10px; }
-#copies, #notice { color: #15509b; font-weight: 600; }
-li { overflow-wrap: anywhere; margin: 8px 0; }
-li button { margin-left: 10px; padding: 2px 10px; }
-:focus-visible { outline: 3px solid #174ea6; outline-offset: 3px; }
-#vault { border-top: 1px solid #dadce0; margin-top: 18px; overflow-wrap: anywhere; }
-#vault input { box-sizing: border-box; max-width: 100%; padding: 6px; font: inherit; }
-#vault input[type=password] { width: 100%; }
-#vault button, #vault select { margin: 6px 6px 6px 0; max-width: 100%; }
-#vault button:disabled { color: #777; cursor: default; }
-#vault [role=status] { color: #83470b; user-select: all; }
-
-[hidden] { display: none !important; }
-#model-popup { overflow-wrap: anywhere; }
+:root {
+  color-scheme: dark;
+  --bg: #18181b;
+  --panel: #222226;
+  --raised: #29292e;
+  --ink: #fafafa;
+  --muted: #bcbcc5;
+  --line: #414147;
+  --lime: #a3e635;
+  --edge: #91919b;
+}
+* { box-sizing: border-box; }
+[hidden], p:empty, pre:empty { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 "Segoe UI", sans-serif; }
+main {
+  background: var(--panel); overflow-wrap: anywhere;
+  clip-path: polygon(0 0,calc(100% - 25px) 0,100% 25px,100% 100%,24px 100%,0 calc(100% - 24px));
+}
+header {
+  position: relative; isolation: isolate; display: flex; align-items: center; gap: 10px;
+  min-height: 56px; padding: 12px 64px 12px 60px; font-size: 16px; font-weight: 700; color: var(--bg);
+}
+header::before, header::after {
+  content: ""; position: absolute; inset: 0 40px 0 0; z-index: -1;
+  background: var(--lime) url(mark-32.png) no-repeat 18px center;
+  clip-path: polygon(0 0,100% 0,calc(100% - 30px) 100%,0 100%);
+}
+header::after {
+  inset: 0 22px 0 auto; width: 40px; background: var(--lime);
+  clip-path: polygon(30px 0,100% 0,10px 100%,0 100%);
+}
+.popup svg { width: 19px; height: 19px; fill: none; stroke: var(--lime); stroke-width: 1.75; vertical-align: -2px; margin-right: 8px; }
+h1, h2 { font: italic 700 21px/26px "Segoe UI", sans-serif; margin: 0 0 8px; }
+p, output, pre { margin: 8px 0; color: var(--muted); }
+output { display: block; }
+code, pre, #interval, input[type=number], #vault-key { font: 14px Consolas, monospace; }
+#interval, [role=status], [data-state=ok] { color: var(--lime); }
+[data-state=error], #vault > [role=status] { color: #ffaba5; }
+#vault > [role=status] { user-select: all; }
+#vault > [role=status]:not(:empty)::before, [data-state=error]::before { content: "⚠ "; }
+#vault-key { display: block; padding: 12px; background: var(--bg); user-select: all; }
+:focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; }
+:focus { scroll-margin-block: 14px; }
+label { display: block; padding: 6px 0; }
+label:has(> input[type=checkbox]) {
+  display: flex; gap: 8px; align-items: center; min-height: 38px; cursor: pointer;
+}
+label:has(:disabled) { color: var(--muted); cursor: default; }
+input, textarea, select, button { max-width: 100%; min-width: 0; font: inherit; color: inherit; }
+input, textarea, select {
+  border: 1px solid var(--edge); background: var(--bg); padding: 6px 10px;
+}
+label > :is(input:not([type=checkbox]), textarea, select) { display: block; width: 100%; margin-top: 5px; }
+textarea { resize: vertical; }
+select { text-overflow: ellipsis; }
+input[type=number] { width: 12em; }
+#duration, #vault-seconds { width: 6em; }
+input[type=checkbox] {
+  appearance: none; flex: none; order: 1; margin: 0 4px 0 auto; cursor: inherit;
+  width: 38px; height: 20px; border: 0; border-radius: 1px; background: var(--edge);
+  padding: 2px; transform: skewX(-22deg);
+}
+input[type=checkbox]::before { content: ""; display: block; width: 12px; height: 16px; background: var(--bg); }
+input[type=checkbox]:checked { background: var(--lime); }
+input[type=checkbox]:checked::before { transform: translateX(22px); }
+input[type=checkbox]:disabled { outline: 1px dashed var(--edge); outline-offset: 2px; opacity: .65; }
+button, summary { cursor: pointer; color: var(--lime); font-weight: 700; }
+summary { padding: 10px 0; }
+button {
+  background: transparent; padding: 8px 24px; border: 0; position: relative; isolation: isolate;
+  margin: 5px 0; white-space: normal; overflow-wrap: anywhere;
+}
+button::before {
+  content: ""; position: absolute; inset: 0 9px; transform: skewX(-22deg); z-index: -1;
+  background: #343e25;
+}
+button:is(:hover, #options, #open-vault, #ai-save, #ai-send, #vault-unlock, #vault-setup, form button) { color: var(--bg); }
+button:is(:hover, #options, #open-vault, #ai-save, #ai-send, #vault-unlock, #vault-setup, form button)::before { background: var(--lime); }
+button:disabled, button[aria-disabled] { opacity: .6; cursor: default; }
+fieldset, form { min-width: 0; margin: 14px 0; border: 1px solid var(--line); padding: 12px; }
+legend { font-weight: 600; }
+li { margin-block: 8px; }
+ul, ol { padding-left: 20px; }
+.popup { width: 350px; }
+.popup section, footer { padding: 12px 18px; }
+.popup #tabs { padding-bottom: 0; }
+#exceptions {
+  border: 0; background: var(--raised); position: relative; margin: 6px -18px 0; padding: 0 18px 8px;
+  clip-path: polygon(0 0,56% 0,calc(56% + 13px) 9px,100% 9px,100% 100%,0 100%);
+}
+#exceptions legend { float: left; width: 100%; padding: 14px 0 4px; }
+#exceptions label { clear: both; }
+.popup #vault, .summary, footer { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.popup #vault, #model-popup, .popup footer { border-top: 1px solid var(--line); padding-block: 7px; }
+.popup #vault h2, #site-mode { flex: 1 1 110px; font: 600 14px/1.45 "Segoe UI", sans-serif; margin: 0; }
+.popup #vault > div { max-width: 100%; }
 #model-popup pre { white-space: pre-wrap; max-height: 12em; overflow: auto; unicode-bidi: plaintext; }
-#model-popup p { margin-top: 6px; }
-#vault #ai-rules, #vault #ai-domains, #vault #ai-sites, #vault #ai-base, #vault #ai-model { display: block; box-sizing: border-box; width: 100%; font: inherit; }
-summary { cursor: pointer; color: #0b57d0; font-weight: 600; padding: 8px 0; }
-#preferences { border-bottom: 1px solid #dadce0; padding-bottom: 10px; }
-#preferences fieldset label { display: inline-block; margin-right: 10px; }
-#preferences button, #preferences input:not([type=checkbox]) { margin: 6px 6px 6px 0; }
-#demo { display: block; font: inherit; padding: 8px; }
-#preferences [role=status] { color: #15509b; }
-main { overflow-wrap: anywhere; }
-fieldset { min-width: 0; }
-button, select, input { max-width: 100%; box-sizing: border-box; white-space: normal; }
-footer { flex-wrap: wrap; }
+#model-popup > button { padding: 5px 18px; }
+.popup footer { padding: 10px 18px 16px; }
+.options { padding: clamp(12px,3vw,40px); }
+.options main {
+  display: grid; grid-template-columns: 29% minmax(0,1fr); max-width: 1000px; margin: auto;
+}
+.options header { grid-column: 1/-1; }
+nav { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: auto; padding: 24px 12px; }
+nav button { display: block; width: 100%; margin: 0; text-align: left; padding: 11px 22px 11px 11px; color: var(--muted); }
+nav button::before { display: none; }
+nav button[aria-current], nav button:hover { color: var(--lime); }
+nav button:is([aria-current], :hover)::before {
+  display: block; inset: 0; transform: none; background: #343e25;
+  clip-path: polygon(0 0,100% 0,calc(100% - 16px) 100%,0 100%);
+}
+article { border-left: 1px solid var(--line); min-width: 0; padding: 0 clamp(16px,3vw,40px); }
+article > section, #models, #dictionary, #sessions { padding: 24px 0; border-top: 1px solid var(--line); }
+article > section:first-child { border: 0; }
+article :is(h1,h2) { font-size: 25px; line-height: 1.45; }
+#tabs h2, #vault section h2 { margin-top: 12px; }
+#models, #dictionary, #sessions { margin-top: 20px; padding-bottom: 0; }
+#preferences fieldset { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); gap: 0 24px; }
+#preferences details { background: var(--raised); padding: 4px 14px; margin-block: 14px; }
+#demo-tip:not(:empty) {
+  display: inline-block; background: var(--lime); color: var(--bg); padding: 2px 10px;
+  clip-path: polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%);
+}
+@media (max-width: 650px) {
+  .options main { display: block; }
+  nav { position: static; display: flex; flex-wrap: wrap; padding: 10px; max-height: none; }
+  nav button { width: auto; padding: 8px 14px; }
+  article { border: 0; }
+}
+@media (forced-colors: active) {
+  input[type=checkbox] { appearance: auto; transform: none; }
+  button { border: 1px solid ButtonText; }
+  input[type=checkbox]::before, button::before, header::before, header::after { display: none; }
+}

@@ -147,11 +147,8 @@ async def run(root):
 
             await focus(popup, "warnings")
             await focus(popup, "automatic")
-            await focus(popup, "run")
-            await key(popup, "Enter")
-            async with asyncio.timeout(6):
-                while not await evaluate(popup, "document.querySelector('output').innerText.endsWith('3')"):
-                    await asyncio.sleep(0.05)
+            assert await evaluate(popup, "!document.querySelector('#run')")
+            await evaluate(popup, "document.querySelector('#ai-preview').focus()")
             await focus(popup, "options")
             await key(popup, "Enter")
             await target("options.html")
@@ -165,12 +162,12 @@ async def run(root):
             await page.wait_for_function("document.hasFocus()")
             await page.keyboard.press("Tab")
             assert await page.evaluate(
-                "document.activeElement.id === 'language' && getComputedStyle(document.activeElement).outlineStyle === 'solid'"
+                "document.activeElement.dataset.section === 'preferences' && getComputedStyle(document.activeElement).outlineStyle === 'solid'"
             )
             await check_options()
             assert base + "generated/umb_wasm_bg.wasm" in requests
             assert all(url.startswith(base) for url in requests)
-            print("C/G: popup 3, options 8, offline, keyboard, only packaged resources")
+            print("C/G: popup keyboard, diagnostics 8, offline, keyboard, only packaged resources")
 
             sw = await ctx.new_cdp_session(page)
             versions = {}
@@ -222,11 +219,8 @@ async def run(root):
             debugger = await attach("worker.js")
             await debugger("Debugger.enable")
             await debugger("Debugger.pause")
-            await focus(popup, "warnings")
-            await focus(popup, "automatic")
-            await focus(popup, "run")
-            await key(popup, "Enter")
-            assert await evaluate(popup, "document.querySelector('output').dataset.state") == "pending"
+            await evaluate(popup, "document.querySelector('#ai-preview').click()")
+            assert await evaluate(popup, "!document.querySelector('#ai-cancel').hidden")
             await close_popup(popup, page)
             await debugger("Debugger.resume")
             await debugger("Debugger.disable")
@@ -234,11 +228,7 @@ async def run(root):
             popup = await attach("popup.html")
             await focus(popup, "warnings")
             await focus(popup, "automatic")
-            await focus(popup, "run")
-            await key(popup, "Enter")
-            async with asyncio.timeout(6):
-                while not await evaluate(popup, "document.querySelector('output').innerText.endsWith('3')"):
-                    await asyncio.sleep(0.05)
+            assert await evaluate(popup, "document.querySelector('#ai-cancel').hidden")
             await close_popup(popup, page)
             print("E: invalid message rejected, popup closed pending, reopened successfully")
 

@@ -15,10 +15,15 @@ execFileSync(cli, ["target/wasm32-unknown-unknown/release/umb_wasm.wasm",
   "--target", "web", "--out-dir", generated], { stdio: "inherit" });
 execFileSync(process.execPath, ["node_modules/typescript/bin/tsc"], { stdio: "inherit" });
 
-const assets = ["icon.png", "guard.js", "manifest.json", "popup.html", "options.html", "ui.css",
+const assets = ["guard.js", "manifest.json", "popup.html", "options.html", "ui.css",
   "generated/umb_wasm.js", "generated/umb_wasm_bg.wasm"];
 mkdirSync("dist/generated", { recursive: true });
 for (const file of assets) copyFileSync(join("extension", file), join("dist", file));
+for (const size of [16, 20, 24, 32, 48, 128]) {
+  const name = `mark-${size}.png`;
+  assets.push(name);
+  copyFileSync(`docs/design/${size}.png`, join("dist", name));
+}
 for (const lang of ["en", "ru", "de", "es", "it", "fr"]) {
   for (const ext of ["aff", "dic", "license"]) {
     const file = lang + "." + ext;
@@ -31,7 +36,7 @@ assert.deepEqual(files.sort(), [...assets, "generated", "languages.js", "static.
 const manifest = JSON.parse(readFileSync("dist/manifest.json", "utf8"));
 assert.deepEqual(manifest, {
   manifest_version: 3, name: "Unfuck My Browser", version: "0.12.0",
-  description: "Manage idle and duplicate tabs, recover saved sessions and correct spelling as you type. Optional model suggestions.", icons: { "128": "icon.png" },
+  description: "Manage idle and duplicate tabs, recover saved sessions and correct spelling as you type. Optional model suggestions.", icons: {"16": "mark-16.png", "20": "mark-20.png", "24": "mark-24.png", "32": "mark-32.png", "48": "mark-48.png", "128": "mark-128.png"},
   "permissions": ["tabs", "storage", "alarms", "idle"],
   "optional_host_permissions": ["https://*/*", "http://127.0.0.1/*"],
   "optional_permissions": ["nativeMessaging"],
@@ -40,7 +45,7 @@ assert.deepEqual(manifest, {
     "js": ["guard.js", "typing.js"],
     "run_at": "document_start"
   }],
-  action: { default_popup: "popup.html" }, options_page: "options.html",
+  action: { default_popup: "popup.html", default_icon: {"16": "mark-16.png", "20": "mark-20.png", "24": "mark-24.png", "32": "mark-32.png"} }, options_page: "options.html",
   background: { service_worker: "worker.js", type: "module" },
   content_security_policy: {
     extension_pages: "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; connect-src 'self' https: http://127.0.0.1:*"

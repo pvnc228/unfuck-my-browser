@@ -449,10 +449,10 @@ new MutationObserver(() => {
   if (!tip) return;
   const run = chrome.dom.openOrClosedShadowRoot(tip).firstChild;
   const range = document.createRange();
-  range.setStart(run.firstChild, 0);
-  range.setEnd(run.firstChild, 1);
+  range.setStart(run.firstChild.firstChild, 0);
+  range.setEnd(run.firstChild.firstChild, 1);
   const box = range.getBoundingClientRect();
-  tip.dataset.geometry = JSON.stringify([box.x,box.y,getComputedStyle(run).opacity]);
+  tip.dataset.geometry = JSON.stringify([box.x,box.y,getComputedStyle(run.firstChild).backgroundColor]);
 }).observe(document.documentElement || document, {childList:true,subtree:true});
 Object.defineProperty(globalThis, "LanguageModel", {value: {
   availability: async () => "available",
@@ -586,17 +586,21 @@ Object.defineProperty(globalThis, "LanguageModel", {value: {
         await field.evaluate(
             "e => e.style.cssText='font:16px/20px monospace;width:320px;height:80px;padding:0;border:0'"
         )
+        await page.add_style_tag(content="""
+            html > div { display:none!important; position:static!important; pointer-events:auto!important }
+            span, kbd { color:red!important; font-size:55px!important }
+        """)
         await type_text("line one\nabc")
         await tip.wait_for()
-        x, y, opacity = json.loads(await tip.get_attribute("data-geometry"))
+        x, y, background = json.loads(await tip.get_attribute("data-geometry"))
         rect = await field.bounding_box()
         width = await field.evaluate("""e => {
           const c = document.createElement('canvas').getContext('2d');
           c.font = getComputedStyle(e).font;
           return c.measureText('abc').width;
         }""")
-        assert 0 < float(opacity) < 1
-        assert abs(x - rect["x"] - width * 1.25) < 3, (x, rect, width)
+        assert background == "rgb(163, 230, 53)"
+        assert abs(x - rect["x"] - (width + 9) * 1.25) < 3, (x, rect, width)
         assert abs(y - rect["y"] - 25) < 5, (y, rect)
         await page.keyboard.press("Escape")
         await type_text("wrapped sentence " * 7)

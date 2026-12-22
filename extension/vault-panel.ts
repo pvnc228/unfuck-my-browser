@@ -19,7 +19,7 @@ function request(message: object) {
   });
 }
 
-export function vaultPanel(popup: boolean) {
+export function vaultPanel(popup: boolean, ready: () => void) {
   const panel = document.createElement("section");
   panel.id = "vault";
   const heading = document.createElement("h2");
@@ -30,9 +30,12 @@ export function vaultPanel(popup: boolean) {
   const words = document.createElement("section");
   words.id = "dictionary";
   const models = document.createElement("section");
+  models.id = "models";
+  sessions.id = "sessions";
   panel.append(heading, notice, controls, models, words, sessions);
-  document.querySelector("main")!.append(panel);
+  document.querySelector(popup ? "#model-popup" : "#diagnostics")!.before(panel);
   let generation = 0;
+  let focusAfterAction = false;
   function failed() {
     notice.textContent = t("vault.error");
   }
@@ -41,6 +44,7 @@ export function vaultPanel(popup: boolean) {
     const version = ++generation;
     controls.replaceChildren();
     sessions.replaceChildren();
+    sessions.hidden = words.hidden = models.hidden = true;
     words.replaceChildren();
     models.replaceChildren();
     notice.textContent = "";
@@ -78,6 +82,7 @@ export function vaultPanel(popup: boolean) {
         try {
           const message = { action, ...await args() };
           if (version !== generation) return;
+          focusAfterAction = true;
           const result = await request(message);
           if (result.file) {
             const link = document.createElement("a");
@@ -87,13 +92,27 @@ export function vaultPanel(popup: boolean) {
             setTimeout(() => URL.revokeObjectURL(link.href), 30000);
           }
           if (version === generation) await render();
-        } catch { if (!notice.textContent) failed(); }
-        finally { b.disabled = false; }
+        } catch {
+          focusAfterAction = false;
+          if (!notice.textContent) failed();
+          notice.scrollIntoView({ block: "nearest" });
+        } finally {
+          b.disabled = false;
+          if (b.isConnected) b.focus({ preventScroll: true });
+        }
       };
     }
     if (state.unlocked) button("lock", t("vault.lock"));
     if (popup) {
-      if (!state.unlocked) hint(t("vault.popup.unlockHint"));
+      if (!state.unlocked) {
+        const open = document.createElement("button");
+        open.id = "open-vault";
+        open.textContent = t(none ? "vault.setup" : "vault.unlock");
+        open.onclick = () => chrome.tabs.create({ url: "options.html#vault" });
+        controls.append(open);
+      }
+      if (focusAfterAction) controls.querySelector("button")?.focus();
+      focusAfterAction = false;
       return;
     }
     if (none) {
@@ -152,10 +171,16 @@ export function vaultPanel(popup: boolean) {
       const backup = field("backup", t("vault.backup.separate"));
       hint(t("vault.backup.contents"));
       button("export", t("vault.export"), () => ({ backup: backup.value }));
+      sessions.hidden = words.hidden = models.hidden = false;
       models.append(document.querySelector<HTMLTemplateElement>("#model-settings")!.content.cloneNode(true));
       modelSettings(models);
       sessionPanel(sessions);
       void dictionaryPanel(words, () => version === generation);
+    }
+    ready();
+    if (focusAfterAction) {
+      focusAfterAction = false;
+      controls.querySelector<HTMLElement>("input, button, select")?.focus();
     }
   }
   chrome.storage.session.onChanged.addListener(changes => {

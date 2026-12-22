@@ -10,25 +10,21 @@
 <body class="popup">
   <main>
     <header>Unfuck My Browser</header>
-    <h1>Вкладки</h1>
+    <section id="tabs">
+    <h1><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 10h8l2-5"/></svg>Вкладки</h1>
     <label><input type="checkbox" id="warnings" disabled> Предупреждать о дублях</label>
     <label><input type="checkbox" id="automatic" disabled> Выгружать после простоя <span id="interval"></span></label>
     <p id="copies" role="status"></p>
     <fieldset id="exceptions" hidden>
-      <legend>Не выгружать до перезапуска</legend>
+      <legend><span>Не выгружать до перезапуска</span></legend>
       <label><input type="checkbox" id="tab"> Эту вкладку</label>
       <label><input type="checkbox" id="host"> <span id="hostname"></span></label>
     </fieldset>
     <p role="status" id="notice"></p>
-    <h2>Проверка ядра</h2>
-    <p>Локально посчитаем символы в строке <code>UMB</code></p>
-    <output aria-live="polite">Проверка ещё не запускалась.</output>
-    <footer>
-      <button id="run">Проверить</button>
-      <button id="options">Настройки</button>
-    </footer>
+    </section>
     <section id="model-popup">
-      <h2>Спросить модель</h2>
+      <div class="summary"><strong id="site-mode" role="status"></strong>
+        <button id="site-access">Доступ сайта</button></div>
       <button id="ai-complete">Дополнить текст · Tab</button>
       <button id="ai-preview">Показать текст поля</button>
       <p role="status"></p>
@@ -36,6 +32,7 @@
       <button id="ai-send" hidden>Отправить как показано</button>
       <button id="ai-cancel" hidden>Отмена</button>
     </section>
+    <footer><button id="options">Настройки</button></footer>
   </main>
 </body>
 </html>

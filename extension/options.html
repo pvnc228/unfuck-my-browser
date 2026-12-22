@@ -10,6 +10,9 @@
 <body class="options">
   <main>
     <header>Unfuck My Browser · Настройки</header>
+    <nav aria-label="Настройки"></nav>
+    <article>
+    <section id="tabs">
     <h1>Вкладки</h1>
     <label><input type="checkbox" id="warnings" disabled> Предупреждать о дублях</label>
     <label><input type="checkbox" id="automatic" disabled> Выгружать после простоя <span id="interval"></span></label>
@@ -26,6 +29,8 @@
     <p>Добавляйте вкладки и сайты через значок расширения. Список очистится при перезапуске браузера или перезагрузке расширения.</p>
     <ul id="rules"></ul>
     <p role="status" id="notice"></p>
+    </section>
+    <section id="editing">
     <h2>Исправление ввода</h2>
     <label>После пробела
       <select id="typing" disabled>
@@ -35,12 +40,15 @@
       </select>
     </label>
     <p>Проверка на устройстве · RU, EN, DE, FR, ES, IT. Раскладка EN ↔ RU. Esc скрывает подсказку, Ctrl+Z отменяет замену.</p>
+    </section>
+    <section id="diagnostics">
     <h2>Проверка ядра</h2>
     <p>Локально посчитаем символы в строке <code>Привет 👋</code></p>
     <output aria-live="polite">Проверка ещё не запускалась.</output>
     <footer>
       <button id="run">Проверить</button>
     </footer>
+    </section>
     <template id="model-settings">
       <h2>Модель</h2>
       <p>Настройки модели, правила и ключ не входят в резервную копию.</p>
@@ -116,6 +124,7 @@
       <button id="ai-save" disabled>Сохранить модель</button>
       <p id="ai-status" role="status"></p>
     </template>
+    </article>
   </main>
 </body>
 </html>

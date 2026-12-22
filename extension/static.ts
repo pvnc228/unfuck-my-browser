@@ -4,6 +4,7 @@ type Locale = typeof locales[number];
 const translations: Record<string, readonly [string, string, string, string, string]> = {
   "Настройки · Unfuck My Browser": ["Settings · Unfuck My Browser", "Einstellungen · Unfuck My Browser", "Paramètres · Unfuck My Browser", "Configuración · Unfuck My Browser", "Impostazioni · Unfuck My Browser"],
   "Unfuck My Browser · Настройки": ["Unfuck My Browser · Settings", "Unfuck My Browser · Einstellungen", "Unfuck My Browser · Paramètres", "Unfuck My Browser · Configuración", "Unfuck My Browser · Impostazioni"],
+  "Доступ сайта": ["Site access", "Websitezugriff", "Accès du site", "Acceso del sitio", "Accesso al sito"],
   "Настройки": ["Settings", "Einstellungen", "Paramètres", "Configuración", "Impostazioni"],
   "Вкладки": ["Tabs", "Tabs", "Onglets", "Pestañas", "Schede"],
   "Предупреждать о дублях": ["Warn about duplicates", "Vor Duplikaten warnen", "Signaler les doublons", "Avisar de duplicados", "Avvisa dei duplicati"],

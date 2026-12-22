@@ -116,10 +116,13 @@ async def run(root, pw):
 
         await click("preview")
         await denied()
+        await wait("document.querySelector('#site-mode').textContent === 'Модель выключена'")
         await save("other.invalid")
+        await wait("document.querySelector('#site-mode').textContent === 'Сайт запрещён'")
         await click("preview")
         await denied()
         await save("umb.invalid")
+        await wait("document.querySelector('#site-mode').textContent === 'Вручную'")
         await field.evaluate("e => e.name='otp'")
         await click("preview")
         await denied()
@@ -291,6 +294,9 @@ async def missing_grant(root, pw):
         assert await evaluate(
             popup,
             "document.querySelector('pre').textContent === '' && document.querySelector('#ai-send').hidden",
+        )
+        assert await evaluate(
+            popup, "document.querySelector('#site-mode').textContent === 'Нужен доступ к API'"
         )
         print("Production manifest denied preview without host grant")
     finally:

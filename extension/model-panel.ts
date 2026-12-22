@@ -152,6 +152,30 @@ type Session = { prompt(text: string): Promise<string>; destroy(): void };
 type LanguageModel = { availability(options: object): Promise<string>; create(options: object): Promise<Session> };
 
 export function modelPopup(panel: HTMLElement) {
+  const summary = panel.querySelector<HTMLElement>("#site-mode")!;
+  let query: chrome.runtime.Port | undefined;
+  function refresh() {
+    query?.disconnect();
+    summary.textContent = "";
+    const channel = query = chrome.runtime.connect({ name: "models" });
+    channel.onMessage.addListener(msg => {
+      if (channel !== query) return;
+      if (msg.changed) return refresh();
+      summary.textContent = msg.reason === "locked" ? t("mode.locked") :
+        msg.mode ? (msg.builtin ? "Chrome · " : "") + t("mode." + msg.mode) : t("mode.page");
+    });
+    channel.onDisconnect.addListener(() => {
+      if (query === channel) summary.textContent = t("mode.page");
+    });
+    channel.postMessage({ action: "mode" });
+  }
+  refresh();
+  chrome.permissions.onRemoved.addListener(refresh);
+  chrome.permissions.onAdded.addListener(refresh);
+  chrome.tabs.onActivated.addListener(refresh);
+  chrome.tabs.onUpdated.addListener((_, change, tab) => {
+    if (tab.active && (change.url || change.status)) refresh();
+  });
   const complete = panel.querySelector<HTMLButtonElement>("#ai-complete")!;
   const preview = panel.querySelector<HTMLButtonElement>("#ai-preview")!;
   const send = panel.querySelector<HTMLButtonElement>("#ai-send")!;
@@ -171,6 +195,7 @@ export function modelPopup(panel: HTMLElement) {
     send.hidden = cancel.hidden = true;
     body.textContent = text;
     status.textContent = message;
+    if (message) status.scrollIntoView({ block: "nearest" });
   }
   cancel.onclick = () => reset();
   preview.onclick = () => start(false);
@@ -234,6 +259,7 @@ export function modelPopup(panel: HTMLElement) {
         } catch { return failed(); }
       }
       send.hidden = false;
+      send.scrollIntoView({ block: "nearest" });
     });
     channel.postMessage({ action: "preview", completion });
   };
@@ -243,6 +269,6 @@ export function modelPopup(panel: HTMLElement) {
     port?.postMessage({ action: "send" });
   };
   chrome.storage.session.onChanged.addListener(changes => {
-    if (changes.vaultRoot) reset();
+    if (changes.vaultRoot) { reset(); refresh(); }
   });
 }

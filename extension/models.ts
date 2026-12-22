@@ -315,6 +315,19 @@ chrome.runtime.onConnect.addListener(port => {
         totals: { day, week, month, spent, held, unknown } });
     }
 
+    if (msg.action === "mode") {
+      signal.addEventListener("abort", () => reply({ changed: true }), { once: true, signal: lifetime.signal });
+      if (config.mode === "off") return reply({ mode: "off" });
+      const tab = await source().catch(() => undefined);
+      if (!tab) return reply({ mode: "page" });
+      await init();
+      if (!admits(config.mode, tab.host, config.sites)) return reply({ mode: "site" });
+      const builtin = config.kind === "builtin";
+      if (!builtin && !await permitted(endpoint(config))) return reply({ mode: "api" });
+      check(ticket);
+      const automatic = builtin || (config.apiAuto && config.mode === "allow");
+      return reply({ mode: automatic ? config.trigger ?? "manual" : "manual", builtin });
+    }
     const pending = local;
     local = undefined;
     if (msg.action === "result") {

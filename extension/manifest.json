@@ -3,7 +3,7 @@
   "name": "Unfuck My Browser",
   "version": "0.12.0",
   "description": "Manage idle and duplicate tabs, recover saved sessions and correct spelling as you type. Optional model suggestions.",
-  "icons": {"128": "icon.png"},
+  "icons": {"16": "mark-16.png", "20": "mark-20.png", "24": "mark-24.png", "32": "mark-32.png", "48": "mark-48.png", "128": "mark-128.png"},
   "permissions": ["tabs", "storage", "alarms", "idle"],
   "optional_host_permissions": ["https://*/*", "http://127.0.0.1/*"],
   "optional_permissions": ["nativeMessaging"],
@@ -12,7 +12,7 @@
     "js": ["guard.js", "typing.js"],
     "run_at": "document_start"
   }],
-  "action": { "default_popup": "popup.html" },
+  "action": { "default_popup": "popup.html", "default_icon": {"16": "mark-16.png", "20": "mark-20.png", "24": "mark-24.png", "32": "mark-32.png"} },
   "options_page": "options.html",
   "background": { "service_worker": "worker.js", "type": "module" },
   "content_security_policy": {

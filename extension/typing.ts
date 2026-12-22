@@ -452,11 +452,18 @@
     return true;
   }
 
+  function overlay() {
+    const tip = document.createElement("div");
+    // A host page can target the shadow host itself with !important rules.
+    tip.style.cssText = "all:initial!important;position:fixed!important;pointer-events:none!important;z-index:2147483647!important;left:0!important;top:0!important";
+    return tip;
+  }
+
   // Native controls do not expose a caret rectangle. Measure a matching text
   // run in a closed shadow tree, including wrapping, scroll and CSS zoom.
   function ghost(host: HTMLElement, draft: string, result: string) {
-    const tip = document.createElement("div");
-    tip.style.cssText = "all:initial;position:fixed;pointer-events:none;z-index:2147483647;left:0;top:0;width:100px";
+    const tip = overlay();
+    tip.style.setProperty("width", "100px", "important");
     const shadow = tip.attachShadow({ mode: "closed" });
     document.documentElement.append(tip);
     const scale = tip.getBoundingClientRect().width / 100 || 1;
@@ -483,34 +490,46 @@
       if (caret.height) { x = caret.left; y = caret.top; }
     }
     const edge = Math.min(innerWidth - 3, rect.right - parseFloat(style.paddingRight) * zoom);
-    if (edge - x < parseFloat(style.fontSize) * zoom) {
+    if (edge - x < (18 + parseFloat(style.fontSize)) * zoom) {
       x = rect.left + (host.clientLeft + parseFloat(style.paddingLeft)) * zoom;
       y += (parseFloat(style.lineHeight) || pos.height / scale) * zoom;
     }
-    run.replaceChildren(result);
-    run.style.cssText = "all:initial;display:block;white-space:pre-wrap;overflow-wrap:anywhere;opacity:.59;line-height:normal";
+    const suffix = document.createElement("span");
+    suffix.textContent = result;
+    suffix.style.cssText = "background:#a3e635;color:#18181b;padding:0 9px;box-decoration-break:clone;" +
+      "mask:linear-gradient(112deg,transparent 6px,black 6px calc(100% - 6px),transparent calc(100% - 6px))";
+    run.replaceChildren(suffix);
+    run.style.cssText = "all:initial;display:block;white-space:pre-wrap;overflow-wrap:anywhere;line-height:normal";
     run.style.font = style.font;
     run.style.lineHeight = style.lineHeight;
-    run.style.color = style.color;
     run.style.letterSpacing = style.letterSpacing;
     run.style.zoom = String(zoom / scale);
     run.setAttribute("role", "status");
     const left = Math.max(0, Math.min(x, rect.left + (host.clientLeft + parseFloat(style.paddingLeft)) * zoom));
     // Wrapped lines return to the field margin instead of forming a narrow column.
     run.style.textIndent = Math.max(0, x - left) / zoom + "px";
-    tip.style.width = Math.max(1, (edge - left) / scale) + "px";
-    tip.style.left = left / scale + "px";
-    tip.style.top = Math.max(0, y / scale) + "px";
+    tip.style.setProperty("width", Math.max(1, (edge - left) / scale) + "px", "important");
+    tip.style.setProperty("left", left / scale + "px", "important");
+    tip.style.setProperty("top", Math.max(0, y / scale) + "px", "important");
     return tip;
   }
 
-  function makeTip(host: HTMLElement, value: string, label = "  ·  Tab", preview?: Auto) {
-    const tip = document.createElement("div");
+  function makeTip(host: HTMLElement, value: string, label = "Tab", preview?: Auto) {
+    const tip = overlay();
     const content = document.createElement("span");
-    content.textContent = value + label;
+    content.textContent = value;
+    if (label) {
+      const key = document.createElement("kbd");
+      key.textContent = label;
+      key.style.cssText = "display:inline-block;margin-left:10px;padding:1px 5px;background:#18181b;color:#fafafa;font:14px Consolas,monospace;transform:skewX(-12deg)";
+      content.append(key);
+    }
     content.setAttribute("role", "status");
-    content.style.cssText = "display:block;white-space:pre-wrap;overflow-wrap:anywhere;background:#202124;color:white;padding:5px 10px;border-radius:6px;font:14px/20px Segoe UI,sans-serif";
+    content.style.cssText = "display:block;white-space:pre-wrap;overflow-wrap:anywhere;background:#a3e635;color:#18181b;padding:5px 12px;clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%);font:14px/20px Segoe UI,sans-serif";
     if (preview) {
+      content.style.clipPath = "none";
+      content.style.background = "#222226";
+      content.style.color = "#fafafa";
       preview.pages = content;
       content.style.maxHeight = "45vh";
       content.style.overflowY = "auto";
@@ -518,14 +537,15 @@
       content.textContent = "PgUp / PgDn · " + value;
     }
     tip.attachShadow({ mode: "closed" }).append(content);
-    tip.style.cssText = "all:initial;position:fixed;pointer-events:none;z-index:2147483647;width:max-content;max-width:min(32rem,95vw);left:0;top:0";
+    tip.style.setProperty("width", "max-content", "important");
+    tip.style.setProperty("max-width", "min(32rem,95vw)", "important");
     document.documentElement.append(tip);
     const rect = host.getBoundingClientRect();
     const box = tip.getBoundingClientRect();
     const scale = box.width / (tip.offsetWidth || 1) || 1;
     const top = rect.bottom + box.height + 3 <= innerHeight ? rect.bottom + 3 : rect.top - box.height - 3;
-    tip.style.left = Math.max(0, Math.min(rect.left, innerWidth - box.width - 3)) / scale + "px";
-    tip.style.top = Math.max(0, Math.min(top, innerHeight - box.height)) / scale + "px";
+    tip.style.setProperty("left", Math.max(0, Math.min(rect.left, innerWidth - box.width - 3)) / scale + "px", "important");
+    tip.style.setProperty("top", Math.max(0, Math.min(top, innerHeight - box.height)) / scale + "px", "important");
     return tip;
   }
 

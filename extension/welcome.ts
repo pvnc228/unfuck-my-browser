@@ -48,13 +48,13 @@ export async function boot() {
     if (!state.dismissed) {
       const open = element("button", t("guide"));
       open.onclick = () => chrome.runtime.openOptionsPage();
-      document.querySelector("footer")!.after(open);
+      document.querySelector("footer")!.append(open);
     }
     return;
   }
   const section = element("section");
   section.id = "preferences";
-  document.querySelector("header")!.after(section);
+  document.querySelector("article")!.prepend(section);
   const language = element("select");
   language.id = "language";
   language.add(new Option("Auto", "auto"));
@@ -76,6 +76,7 @@ export async function boot() {
   skip.id = "dismiss";
   skip.onclick = () => {
     guide.open = false;
+    guide.querySelector("summary")!.focus();
     chrome.storage.local.set({ dismissed: true }).catch(failed);
   };
   const demo = element("input");
@@ -87,6 +88,7 @@ export async function boot() {
   prompt.append(demo);
   const hint = element("p");
   hint.role = "status";
+  hint.id = "demo-tip";
   let revision = 0;
   demo.oninput = async () => {
     const id = ++revision;
