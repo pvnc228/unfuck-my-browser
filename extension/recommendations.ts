@@ -1,0 +1,50 @@
+import { discardSnapshot, inspectSnapshot, type IdleSnapshot } from "./tabs.js";
+
+function actionOf(message: unknown): "inspect" | "discard" | null {
+  if (!message || typeof message !== "object" || Array.isArray(message)) return null;
+  const keys = Object.keys(message);
+  if (keys.length !== 1 || keys[0] !== "action") return null;
+  const action = (message as { action?: unknown }).action;
+  return action === "inspect" || action === "discard" ? action : null;
+}
+
+export function startRecommendations(canDiscard = async () => true) {
+  chrome.runtime.onConnect.addListener(port => {
+    if (port.name !== "recommendations") return;
+    const sender = port.sender;
+    // A real extension popup sender omits frameId; a tab sender must report frame 0.
+    const frameId = sender?.tab ? sender.frameId : sender?.frameId ?? 0;
+    if (sender?.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL("popup.html") ||
+        frameId !== 0 || sender.tab?.incognito) {
+      port.disconnect();
+      return;
+    }
+    let snapshot: IdleSnapshot | undefined;
+    let queue = Promise.resolve();
+    function reply(value: unknown) {
+      try { port.postMessage(value); } catch { /* Popup closed. */ }
+    }
+    port.onMessage.addListener((message: unknown) => {
+      const action = actionOf(message);
+      if (!action) {
+        reply({ error: true });
+        return;
+      }
+      queue = queue.then(async () => {
+        try {
+          if (action === "inspect") {
+            const result = await inspectSnapshot(canDiscard);
+            snapshot = result.snapshot;
+            reply(result.state);
+          } else {
+            const result = await discardSnapshot(canDiscard, snapshot);
+            snapshot = result.snapshot;
+            reply(result.state);
+          }
+        } catch {
+          reply({ error: true });
+        }
+      });
+    });
+  });
+}

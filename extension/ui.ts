@@ -217,9 +217,153 @@ async function initialize() {
 
   vaultPanel(!!options, updateNavigation);
   if (options) {
+    cleanupPanel();
     input("site-access").onclick = () => chrome.tabs.create({ url: "options.html#models" });
     modelPopup(input("model-popup"));
   } else {
     window.addEventListener("scroll", highlight, { passive: true });
   }
+}
+
+type IdleState = { count: number; automatic: boolean; seconds: number };
+type DiscardState = IdleState & { discarded: number; skipped: number };
+type CleanupReply = IdleState | DiscardState;
+
+function cleanupPanel() {
+  const panel = document.querySelector<HTMLElement>("#cleanup");
+  const status = document.querySelector<HTMLElement>("#cleanup-status");
+  const button = document.querySelector<HTMLButtonElement>("#cleanup-discard");
+  const notice = document.querySelector<HTMLElement>("#notice");
+  if (!panel || !status || !button || !notice) return;
+  const root = panel;
+  const line = status;
+  const actionButton = button;
+  const noticeLine = notice;
+  actionButton.textContent = t("tabs.cleanup.button");
+  let port: chrome.runtime.Port | undefined;
+  let busy = false;
+  let waiting: { action: "inspect" | "discard"; resolve: (value: CleanupReply) => void;
+    reject: (error: Error) => void; timer: number } | undefined;
+
+  function dropped() {
+    if (!waiting) { port = undefined; return; }
+    const pending = waiting;
+    clearTimeout(pending.timer);
+    waiting = undefined;
+    port = undefined;
+    pending.reject(Error("Disconnected"));
+  }
+
+  function parseReply(action: "inspect" | "discard", message: unknown): CleanupReply | null {
+    if (!message || typeof message !== "object" || Array.isArray(message)) return null;
+    const value = message as Record<string, unknown>;
+    const count = value.count;
+    const automatic = value.automatic;
+    const seconds = value.seconds;
+    if (typeof count !== "number" || !Number.isInteger(count) || count < 0 ||
+        typeof automatic !== "boolean" || typeof seconds !== "number" ||
+        !Number.isInteger(seconds) || seconds < 1) return null;
+    const keys = Object.keys(value).sort().join(",");
+    if (action === "inspect") {
+      if (keys !== "automatic,count,seconds") return null;
+      return { count, automatic, seconds };
+    }
+    const discarded = value.discarded;
+    const skipped = value.skipped;
+    if (keys !== "automatic,count,discarded,seconds,skipped" ||
+        typeof discarded !== "number" || !Number.isInteger(discarded) || discarded < 0 ||
+        typeof skipped !== "number" || !Number.isInteger(skipped) || skipped < 0) return null;
+    return { count, automatic, seconds, discarded, skipped };
+  }
+
+  function channel() {
+    if (port) return port;
+    const current = port = chrome.runtime.connect({ name: "recommendations" });
+    current.onDisconnect.addListener(() => {
+      if (port === current) dropped();
+    });
+    current.onMessage.addListener((message: unknown) => {
+      if (port !== current || !waiting) return;
+      const pending = waiting;
+      clearTimeout(pending.timer);
+      waiting = undefined;
+      if (message && typeof message === "object" && (message as { error?: unknown }).error === true) {
+        pending.reject(Error("Unavailable"));
+        return;
+      }
+      const reply = parseReply(pending.action, message);
+      if (!reply) {
+        pending.reject(Error("Invalid reply"));
+        current.disconnect();
+        return;
+      }
+      pending.resolve(reply);
+    });
+    return current;
+  }
+
+  function request(action: "inspect"): Promise<IdleState>;
+  function request(action: "discard"): Promise<DiscardState>;
+  function request(action: "inspect" | "discard"): Promise<CleanupReply> {
+    let current: chrome.runtime.Port;
+    try { current = channel(); } catch { return Promise.reject(Error("Unavailable")); }
+    return new Promise<CleanupReply>((resolve, reject) => {
+      if (waiting) { reject(Error("Busy")); return; }
+      const timer = window.setTimeout(() => {
+        if (waiting?.timer !== timer) return;
+        waiting = undefined;
+        current.disconnect();
+        if (port === current) port = undefined;
+        reject(Error("Timeout"));
+      }, 10000);
+      waiting = { action, resolve, reject, timer };
+      try { current.postMessage({ action }); }
+      catch {
+        clearTimeout(timer);
+        if (waiting?.timer === timer) waiting = undefined;
+        reject(Error("Unavailable"));
+      }
+    });
+  }
+
+  function duration(seconds: number) {
+    return seconds % 60 ? seconds + " " + t("unit.secondShort") : seconds / 60 + " " + t("unit.minuteShort");
+  }
+
+  function hide() {
+    root.hidden = true;
+    actionButton.hidden = true;
+    line.textContent = "";
+  }
+
+  function show(state: IdleState) {
+    if (state.count <= 0) { hide(); return; }
+    root.hidden = false;
+    actionButton.hidden = false;
+    actionButton.disabled = busy;
+    line.textContent = t(state.automatic ? "tabs.cleanup.auto" : "tabs.cleanup.manual", {
+      count: state.count, duration: duration(state.seconds)
+    });
+  }
+
+  void request("inspect").then(show, hide);
+  actionButton.onclick = async () => {
+    if (busy) return;
+    busy = true;
+    actionButton.disabled = true;
+    noticeLine.textContent = "";
+    try {
+      const state = await request("discard");
+      noticeLine.textContent = state.skipped > 0
+        ? t("tabs.cleanup.partial", { count: state.discarded, skipped: state.skipped })
+        : t("tabs.cleanup.done", { count: state.discarded });
+      show(state);
+    } catch {
+      noticeLine.textContent = t("tabs.cleanup.error");
+      void request("inspect").then(show, hide);
+    } finally {
+      busy = false;
+      if (!root.hidden) actionButton.disabled = false;
+    }
+  };
 }
