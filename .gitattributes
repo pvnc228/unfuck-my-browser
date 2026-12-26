@@ -17,3 +17,4 @@ docs/privacy.md text eol=lf
 *.png binary
 crates/umb-core/common.txt text eol=lf
 tests/fixtures/typing/* text eol=lf
+tests/fixtures/typing-context/* text eol=lf

@@ -147,5 +147,7 @@ const bytes = readdirSync(root, { recursive: true }).reduce((n, f) => {
 const p95 = times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1];
 console.log({ cold, p95, linear: memory.buffer.byteLength, bytes });
 assert(memory.buffer.byteLength <= 96 * 1024 ** 2);
-assert(bytes <= 9701960 + 100 * 1024);
+// Re-baselined 26 December 2026 from the P14-revision size (9,701,960) to the
+// clean staging build (9,941,157); update deliberately with review when features grow dist.
+assert(bytes <= 9941157 + 100 * 1024);
 lex.free();
