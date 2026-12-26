@@ -5,7 +5,7 @@ import init, { admits, mask, completion, pause, agent_prompt } from "./generated
 import { endpoint, generate, type Provider } from "./providers.js";
 import { address } from "./settings.js";
 import { check, modelAccess, serialize } from "./vault.js";
-import { MAX_CLOSE_TABS, MAX_REQUEST, parseProposal, resolvePlan, samePlan, tabTarget,
+import { MAX_CLOSE_TABS, MAX_REQUEST, parseProposal, permissionRemovalMatches, resolvePlan, samePlan, tabTarget,
   type Plan, type Proposal } from "./agent.js";
 
 import { admit, currentLedger, validateLimits, type Ledger, type Limits } from "./budget.js";
@@ -393,7 +393,7 @@ function agent(port: chrome.runtime.Port) {
     const current = state;
     if (!current || !current.destination) return;
     const origin = current.destination.protocol + "//" + current.destination.hostname + "/*";
-    if (!removed.origins?.includes(origin)) return;
+    if (!permissionRemovalMatches(origin, removed.origins)) return;
     clearState();
     reply({ reason: "denied" });
   };

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import init, { agent_action, agent_prompt, agent_query, agent_url } from "../dist/generated/umb_wasm.js";
-import { canonicalUrl, parseProposal, resolvePlan, samePlan, tabTarget } from "../dist/agent.js";
+import { canonicalUrl, parseProposal, permissionRemovalMatches, resolvePlan, samePlan, tabTarget } from "../dist/agent.js";
 
 await init({ module_or_path: readFileSync("dist/generated/umb_wasm_bg.wasm") });
 
@@ -260,6 +260,19 @@ test("all six locales include every agent message with placeholders", async () =
     const multiple = t("agent.plan.closeTabs", { count: 3 });
     assert.ok(multiple.includes("3"), lang);
   }
+});
+
+test("permission removals invalidate matching exact and broad grants only", () => {
+  for (const removed of [["https://model.test/*"], ["https://*/*"], ["*://*/*"], ["<all_urls>"]]) {
+    assert.equal(permissionRemovalMatches("https://model.test/*", removed), true, JSON.stringify(removed));
+  }
+  for (const removed of [[], undefined, ["http://model.test/*"], ["http://*/*"], ["https://other.test/*"]]) {
+    assert.equal(permissionRemovalMatches("https://model.test/*", removed), false, JSON.stringify(removed));
+  }
+  for (const removed of [["http://127.0.0.1/*"], ["http://*/*"], ["<all_urls>"]]) {
+    assert.equal(permissionRemovalMatches("http://127.0.0.1/*", removed), true, JSON.stringify(removed));
+  }
+  assert.equal(permissionRemovalMatches("http://127.0.0.1/*", ["https://*/*"]), false);
 });
 
 test("options and privacy disclose agent transfers in all locales", () => {

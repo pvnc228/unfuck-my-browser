@@ -219,6 +219,13 @@ function sameTarget(a: TabTarget, b: TabTarget) {
   return a.id === b.id && a.url === b.url && a.title === b.title;
 }
 
+export function permissionRemovalMatches(origin: string, removed: string[] | undefined): boolean {
+  if (!removed?.length) return false;
+  const scheme = origin.slice(0, origin.indexOf("://") + 3);
+  const broad = [scheme + "*/*", "*://*/*", "<all_urls>"];
+  return removed.some(pattern => pattern === origin || broad.includes(pattern));
+}
+
 export function samePlan(a: Plan, b: Plan): boolean {
   if (a.action !== b.action || a.action === "none" || b.action === "none") return a.action === b.action;
   if (a.action === "open_tab" && b.action === "open_tab") return a.windowId === b.windowId && a.url === b.url && a.host === b.host;
