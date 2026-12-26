@@ -195,6 +195,262 @@ async def run(root, pw):
         print(
             "Five site prompts, masking, controls, ambiguity, stale identity and denial passed"
         )
+        # P17.0 local site rule packs.
+        await options.fill("#ai-sites", SITES)
+        await options.select_option("#ai-context", "draft")
+        await options.select_option("#ai-trigger", "manual")
+        await options.fill("#ai-rules", "Brief")
+        await options.fill("#ai-domains", "mail.google.com Formal")
+        if not await options.locator("details:has(#ai-presets)").evaluate("e => e.open"):
+            await options.locator("details:has(#ai-presets) summary").click()
+        await options.click("#ai-reset-presets")
+        await save()
+        pack_fields = [
+            "#ai-kind", "#ai-base", "#ai-model", "#ai-mode", "#ai-sites",
+            "#ai-context", "#ai-trigger", "#ai-rules", "#ai-presets",
+        ]
+        before_fields = {field: await options.input_value(field) for field in pack_fields}
+        before_fields["#ai-disable-presets"] = await options.is_checked("#ai-disable-presets")
+        before_fields["#ai-auto"] = await options.is_checked("#ai-auto")
+
+        async def upload_file(name, payload):
+            await options.set_input_files(
+                "#pack-file",
+                {"name": name, "mimeType": "application/json", "buffer": payload},
+            )
+
+        async def upload_pack(value):
+            await upload_file("fixture-pack.json", json.dumps(value).encode())
+
+        reddit_rule = "www.reddit.com Use a fictional concise tone."
+        docs_rule = "docs.example Prefer short paragraphs."
+        pack = {
+            "format": "umb.site-rules",
+            "version": 1,
+            "name": "Fictional wording",
+            "description": "Fixture pack for site rule import",
+            "rules": [
+                {"host": "www.reddit.com", "instruction": "Use a fictional concise tone."},
+                {"host": "docs.example", "instruction": "Prefer short paragraphs."},
+                {"host": "mail.google.com", "instruction": "Formal"},
+            ],
+        }
+        resulting = "\n".join(["mail.google.com Formal", reddit_rule, docs_rule])
+        calls_before = len(calls)
+        await upload_pack(pack)
+        await options.locator("#pack-preview").wait_for(state="visible")
+        assert len(calls) == calls_before
+        assert await options.input_value("#pack-file") == ""
+        assert await options.evaluate("document.activeElement.id") == "pack-preview-title"
+        assert await options.input_value("#ai-domains") == "mail.google.com Formal"
+        rules_list = await options.locator("#pack-rules li").all_inner_texts()
+        assert rules_list[:2] == [reddit_rule, docs_rule], rules_list
+        assert len(rules_list) == 3 and rules_list[2] != "mail.google.com Formal"
+        assert rules_list[2].endswith("mail.google.com Formal"), rules_list
+        reddit_preset = next(
+            line for line in defaults.split("\n") if line.startswith("www.reddit.com ")
+        )
+        replaced_list = await options.locator("#pack-replaced li").all_inner_texts()
+        assert len(replaced_list) == 1, replaced_list
+        assert "www.reddit.com" in replaced_list[0], replaced_list
+        assert reddit_preset in replaced_list[0], replaced_list
+        assert await options.input_value("#pack-result") == resulting
+        await options.keyboard.press("Tab")
+        assert await options.evaluate("document.activeElement.id") == "pack-result"
+        await options.keyboard.press("Tab")
+        assert await options.evaluate("document.activeElement.id") == "pack-apply"
+        await options.keyboard.press("Tab")
+        assert await options.evaluate("document.activeElement.id") == "pack-cancel"
+        await options.keyboard.press("Enter")
+        await options.locator("#pack-preview").wait_for(state="hidden")
+        assert await options.evaluate("document.activeElement.id") == "pack-file"
+        assert await options.input_value("#ai-domains") == "mail.google.com Formal"
+        assert len(calls) == calls_before
+
+        await upload_pack(pack)
+        await options.locator("#pack-preview").wait_for(state="visible")
+        await options.fill("#ai-domains", "mail.google.com Formal\n")
+        await options.locator("#pack-preview").wait_for(state="hidden")
+        assert await options.input_value("#ai-domains") == "mail.google.com Formal\n"
+        await options.fill("#ai-domains", "mail.google.com Formal")
+        await upload_pack(pack)
+        await options.locator("#pack-preview").wait_for(state="visible")
+        await options.fill("#ai-presets", defaults + "\n")
+        await options.locator("#pack-preview").wait_for(state="hidden")
+        await options.fill("#ai-presets", defaults)
+        await upload_pack(pack)
+        await options.locator("#pack-preview").wait_for(state="visible")
+        await options.check("#ai-disable-presets")
+        await options.locator("#pack-preview").wait_for(state="hidden")
+        await options.uncheck("#ai-disable-presets")
+        assert len(calls) == calls_before
+
+        await upload_pack(pack)
+        await options.locator("#pack-preview").wait_for(state="visible")
+        assert await options.evaluate("document.activeElement.id") == "pack-preview-title"
+        await options.keyboard.press("Tab")
+        await options.keyboard.press("Tab")
+        assert await options.evaluate("document.activeElement.id") == "pack-apply"
+        await options.keyboard.press("Enter")
+        await options.locator("#pack-preview").wait_for(state="hidden")
+        assert await options.evaluate("document.activeElement.id") == "ai-save"
+        assert await options.input_value("#ai-domains") == resulting
+        assert "Сохранить модель" in await options.locator("#pack-status").inner_text()
+        after_fields = {field: await options.input_value(field) for field in pack_fields}
+        after_fields["#ai-disable-presets"] = await options.is_checked("#ai-disable-presets")
+        after_fields["#ai-auto"] = await options.is_checked("#ai-auto")
+        assert after_fields == before_fields
+        assert len(calls) == calls_before
+
+        await save()
+        await editor(page, REDDIT)
+        prompt = await send()
+        assert prompt.count("\nSite rules:") == 1, prompt
+        assert prompt.count("Use a fictional concise tone.") == 1, prompt
+        assert "\nSite rules: Use a fictional concise tone.\nDraft: super is" in prompt, prompt
+        assert docs_rule not in prompt and "Prefer short paragraphs." not in prompt, prompt
+        await editor(page, CODE)
+        prompt = await send()
+        assert prompt.count("\nSite rules:") == 1, prompt
+        assert "fictional concise tone" not in prompt, prompt
+        assert "Prefer short paragraphs" not in prompt, prompt
+        assert "\nSite rules: Continue a GitHub technical discussion." in prompt, prompt
+        await editor(page, REDDIT)
+        await page.keyboard.insert_text(" sk-pretendtoken")
+        before_mask = len(calls)
+        await page.keyboard.press(CHORD)
+        await page.locator(PREVIEW).wait_for()
+        assert len(calls) == before_mask
+        await page.keyboard.press(CHORD)
+        await page.locator(TIP).wait_for()
+        await page.keyboard.press("Escape")
+        assert len(calls) == before_mask + 1
+        masked = calls[-1]
+        assert "sk-pretendtoken" not in masked and "[REDACTED]" in masked, masked
+        assert masked.count("\nSite rules:") == 1, masked
+        assert "\nSite rules: Use a fictional concise tone.\n" in masked, masked
+
+        calls_before = len(calls)
+        import_error = (
+            "Не удалось импортировать набор. Проверьте, что это корректный JSON "
+            "umb.site-rules v1 не более 16 КиБ."
+        )
+        await options.evaluate("document.querySelector('#pack-status').textContent = ''")
+        await upload_pack({**pack, "version": 2})
+        await options.wait_for_function(
+            "text => document.querySelector('#pack-status').textContent === text",
+            arg=import_error,
+        )
+        assert await options.locator("#pack-preview").is_hidden()
+        assert await options.input_value("#ai-domains") == resulting
+        payload = json.dumps(pack).encode()
+        oversize = payload + b" " * (16385 - len(payload))
+        assert len(oversize) == 16385
+        await options.evaluate("document.querySelector('#pack-status').textContent = ''")
+        await upload_file("oversize.json", oversize)
+        await options.wait_for_function(
+            "text => document.querySelector('#pack-status').textContent === text",
+            arg=import_error,
+        )
+        assert await options.input_value("#pack-file") == ""
+        assert await options.locator("#pack-preview").is_hidden()
+        assert await options.input_value("#ai-domains") == resulting
+        assert len(calls) == calls_before
+
+        async with options.expect_download() as downloaded:
+            await options.click("#pack-export")
+        download = await downloaded.value
+        assert download.suggested_filename == "umb-site-rules.json"
+        raw = (await download.path()).read_text(encoding="utf-8")
+        data = json.loads(raw)
+        assert set(data) == {"format", "version", "rules"}
+        assert data["format"] == "umb.site-rules" and data["version"] == 1
+        assert data["rules"] == [
+            {"host": "mail.google.com", "instruction": "Formal"},
+            {"host": "www.reddit.com", "instruction": "Use a fictional concise tone."},
+            {"host": "docs.example", "instruction": "Prefer short paragraphs."},
+        ], data
+        assert all(set(rule) == {"host", "instruction"} for rule in data["rules"])
+        for excluded in [
+            "presets", "trigger", "apiAuto", "sites", "context", "ollama",
+            origin, "Brief", "Continue a reply", "fixture",
+        ]:
+            assert excluded not in raw, excluded
+        assert len(calls) == calls_before
+        await options.fill("#ai-domains", "bad/host Rule")
+        await options.evaluate("document.querySelector('#pack-status').textContent = ''")
+        await options.click("#pack-export")
+        await options.wait_for_function(
+            "text => document.querySelector('#pack-status').textContent === text",
+            arg="Добавьте корректные правила сайтов перед экспортом.",
+        )
+        await options.fill("#ai-domains", resulting)
+        assert len(calls) == calls_before
+
+        youtube_rule = "www.youtube.com Use a calm fictional tone."
+        await upload_pack({
+            "format": "umb.site-rules",
+            "version": 1,
+            "rules": [{"host": "www.youtube.com", "instruction": "Use a calm fictional tone."}],
+        })
+        await options.locator("#pack-preview").wait_for(state="visible")
+        await options.click("#pack-apply")
+        assert await options.input_value("#ai-domains") == resulting + "\n" + youtube_rule
+        await options.click("#vault-lock")
+        await options.locator("#vault-unlock").wait_for()
+        assert await options.locator("#pack-preview").count() == 0
+        assert await options.locator("#ai-domains").count() == 0
+        await options.fill("#vault-password", "fictional session passphrase")
+        await options.click("#vault-unlock")
+        await options.locator("#ai-save:enabled").wait_for(timeout=15000)
+        assert await options.locator("#pack-preview").is_hidden()
+        assert await options.input_value("#ai-domains") == resulting
+        assert len(calls) == calls_before
+
+        labels_seen = set()
+        notes_seen = set()
+        layout_pack = {
+            "format": "umb.site-rules",
+            "version": 1,
+            "name": "Fictional layout pack",
+            "rules": [{
+                "host": "www.youtube.com",
+                "instruction": "Use a calm, concise documentary tone with short sentences.",
+            }],
+        }
+        for code in ["ru", "en", "de", "fr", "es", "it"]:
+            await options.evaluate("code => chrome.storage.local.set({language: code})", code)
+            await options.reload()
+            await options.locator("#ai-save:enabled").wait_for(timeout=15000)
+            await options.set_viewport_size({"width": 320, "height": 720})
+            labels = await options.evaluate("""() => [
+                document.querySelector('#pack-file').closest('label').childNodes[0].textContent.trim(),
+                document.querySelector('#pack-export').textContent.trim(),
+                document.querySelector('#pack-preview-title').textContent.trim(),
+                document.querySelector('#pack-result').closest('label').childNodes[0].textContent.trim(),
+                document.querySelector('#pack-apply').textContent.trim(),
+                document.querySelector('#pack-cancel').textContent.trim()
+            ]""")
+            assert all(labels), (code, labels)
+            labels_seen.add(tuple(labels))
+            await upload_pack(layout_pack)
+            await options.locator("#pack-preview").wait_for(state="visible")
+            assert await options.evaluate("document.activeElement.id") == "pack-preview-title"
+            notes = await options.locator("#pack-replaced li").all_inner_texts()
+            assert len(notes) == 1 and "www.youtube.com" in notes[0], (code, notes)
+            assert "{host}" not in notes[0] and "{preset}" not in notes[0], notes
+            notes_seen.add(notes[0])
+            assert await options.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"), code
+            assert await options.locator("#pack-preview").evaluate(
+                "e => { const r = e.getBoundingClientRect(); "
+                "return r.left >= -1 && r.right <= innerWidth + 1; }"
+            ), code
+            assert len(calls) == calls_before
+        assert len(labels_seen) == 6
+        assert len(notes_seen) == 6
+        print(
+            "Pack preview, keyboard, reject, export, lock and six locales passed"
+        )
     finally:
         release.set()
         await ctx.close()

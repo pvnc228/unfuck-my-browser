@@ -32,7 +32,7 @@ for (const lang of ["en", "ru", "de", "es", "it", "fr"]) {
   }
 }
 const files = readdirSync("dist", { recursive: true }).map(f => f.replaceAll("\\", "/"));
-assert.deepEqual(files.sort(), [...assets, "generated", "languages.js", "static.js", "messages.js", "welcome.js", "portability.js", "budget.js", "presets.js", "models.js", "model-panel.js", "providers.js", "dictionary.js", "crypto.js", "vault.js", "vault-panel.js", "sessions.js", "session-panel.js", "typing.js", "spelling.js", "worker.js", "diagnostic.js", "settings.js", "tabs.js", "client.js", "ui.js"].sort());
+assert.deepEqual(files.sort(), [...assets, "generated", "languages.js", "static.js", "messages.js", "welcome.js", "portability.js", "budget.js", "packs.js", "presets.js", "models.js", "model-panel.js", "providers.js", "dictionary.js", "crypto.js", "vault.js", "vault-panel.js", "sessions.js", "session-panel.js", "typing.js", "spelling.js", "worker.js", "diagnostic.js", "settings.js", "tabs.js", "client.js", "ui.js"].sort());
 const manifest = JSON.parse(readFileSync("dist/manifest.json", "utf8"));
 assert.deepEqual(manifest, {
   manifest_version: 3, name: "Unfuck My Browser", version: "0.13.0",
@@ -53,7 +53,7 @@ assert.deepEqual(manifest, {
 });
 for (const file of files.filter(f => /\.(html|js|css)$/.test(f))) {
   const source = readFileSync(join("dist", file), "utf8");
-  const checked = ["providers.js", "model-panel.js", "models.js"].includes(file)
+  const checked = ["providers.js", "model-panel.js", "models.js", "packs.js"].includes(file)
     ? source.replace(/https:\/\/(?:openrouter\.ai|api\.openai\.com|api\.anthropic\.com|generativelanguage\.googleapis\.com)\/|http:\/\/127\.0\.0\.1:|https:\/\/(?=")/g, "")
     : source;
   assert.doesNotMatch(checked, /(?:https?|wss?):\/\//i);

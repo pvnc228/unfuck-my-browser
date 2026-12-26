@@ -1,4 +1,5 @@
 import { presets } from "./presets.js";
+import { exportPack, maxPackBytes, mergePack, parsePack, type MergeResult } from "./packs.js";
 import { endpoint, routerBase, routerPrices } from "./providers.js";
 import type { Config } from "./models.js";
 import { t } from "./messages.js";
@@ -15,6 +16,86 @@ export function modelSettings(panel: HTMLElement) {
   const sites = control("sites");
   const auto = control("auto");
   const trigger = control("trigger");
+  const domains = control("domains");
+  const presetList = control("presets");
+  const disablePresets = control("disable-presets");
+  const packFile = panel.querySelector<HTMLInputElement>("#pack-file")!;
+  const packExport = panel.querySelector<HTMLButtonElement>("#pack-export")!;
+  const packStatus = panel.querySelector<HTMLParagraphElement>("#pack-status")!;
+  const packPreview = panel.querySelector<HTMLDivElement>("#pack-preview")!;
+  const packHeading = panel.querySelector<HTMLHeadingElement>("#pack-preview-title")!;
+  const packRules = panel.querySelector<HTMLUListElement>("#pack-rules")!;
+  const packReplaced = panel.querySelector<HTMLUListElement>("#pack-replaced")!;
+  const packResult = panel.querySelector<HTMLTextAreaElement>("#pack-result")!;
+  const packApply = panel.querySelector<HTMLButtonElement>("#pack-apply")!;
+  const packCancel = panel.querySelector<HTMLButtonElement>("#pack-cancel")!;
+  let preview: MergeResult | undefined;
+  let generation = 0;
+  function discardPreview() {
+    generation++;
+    preview = undefined;
+    packPreview.hidden = true;
+    packRules.replaceChildren();
+    packReplaced.replaceChildren();
+    packResult.value = "";
+  }
+  for (const field of [domains, presetList, disablePresets]) field.addEventListener("input", discardPreview);
+  packFile.onchange = async () => {
+    const file = packFile.files?.[0];
+    packFile.value = "";
+    if (!file) return;
+    discardPreview();
+    packStatus.textContent = "";
+    const id = generation;
+    if (file.size > maxPackBytes) {
+      packStatus.textContent = t("packs.importError");
+      return;
+    }
+    try {
+      const text = await file.text();
+      if (id !== generation || !panel.isConnected) return;
+      const merged = mergePack(parsePack(text), domains.value, presetList.value, disablePresets.checked);
+      preview = merged;
+      for (const rule of merged.rules) {
+        const item = document.createElement("li");
+        item.textContent = rule.present ? t("packs.present", { rule: rule.line }) : rule.line;
+        packRules.append(item);
+      }
+      for (const entry of merged.replaced) {
+        for (const preset of entry.lines) {
+          const item = document.createElement("li");
+          item.textContent = t("packs.replacePreset", { host: entry.host, preset });
+          packReplaced.append(item);
+        }
+      }
+      packResult.value = merged.domains;
+      packPreview.hidden = false;
+      packHeading.focus();
+    } catch {
+      if (id === generation && panel.isConnected) packStatus.textContent = t("packs.importError");
+    }
+  };
+  packCancel.onclick = () => {
+    discardPreview();
+    packFile.focus();
+  };
+  packApply.onclick = () => {
+    if (!preview) return;
+    domains.value = preview.domains;
+    domains.dispatchEvent(new Event("input", { bubbles: true }));
+    packStatus.textContent = t("packs.applied");
+    if (!button.disabled) button.focus();
+  };
+  packExport.onclick = () => {
+    packStatus.textContent = "";
+    try {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([exportPack(domains.value)], { type: "application/json" }));
+      link.download = "umb-site-rules.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    } catch { packStatus.textContent = t("packs.exportError"); }
+  };
   function updateAuto() {
     auto.parentElement!.hidden = kind.value === "builtin" || trigger.value === "manual";
     auto.disabled = mode.value !== "allow" || !sites.value.trim();
@@ -27,6 +108,7 @@ export function modelSettings(panel: HTMLElement) {
     control("presets").value = presets;
     control("disable-presets").checked = false;
     auto.checked = false;
+    discardPreview();
   };
   let previous: Config;
   const fields = ["minute", "daily", "budget", "inputRate", "cacheRate", "outputRate", "ceiling"] as const;
@@ -81,6 +163,7 @@ export function modelSettings(panel: HTMLElement) {
       if (msg.saved) {
         key.value = "";
         status.textContent = t("models.saved");
+        packStatus.textContent = "";
         request({ action: "get" });
         return;
       }
@@ -107,6 +190,7 @@ export function modelSettings(panel: HTMLElement) {
       control("disable-presets").checked = previous.disablePresets === true;
       control("rules").value = previous.rules ?? "";
       control("domains").value = previous.domains ?? "";
+      discardPreview();
       key.placeholder = msg.hasKey ? t("models.keySaved") : "";
       control("forget").checked = false;
       show();

@@ -105,6 +105,19 @@
       <label>Правила сайтов · по одной строке на точный адрес без пути
         <textarea id="ai-domains" maxlength="8192" placeholder="example.org Используй деловой стиль"></textarea>
       </label>
+      <div id="pack">
+        <label>Набор правил сайтов · JSON-файл<input id="pack-file" type="file" accept=".json,application/json"></label>
+        <button type="button" id="pack-export">Скачать правила сайтов</button>
+        <p id="pack-status" role="status"></p>
+        <div id="pack-preview" hidden>
+          <h3 id="pack-preview-title" tabindex="-1">Проверка набора правил</h3>
+          <ul id="pack-rules"></ul>
+          <ul id="pack-replaced"></ul>
+          <label>Итоговые правила сайтов<textarea id="pack-result" rows="4" readonly></textarea></label>
+          <button type="button" id="pack-apply">Применить к правилам сайтов</button>
+          <button type="button" id="pack-cancel">Отмена</button>
+        </div>
+      </div>
       <fieldset>
         <legend>Запросы и расходы · UTC</legend>
         <p id="ai-totals" role="status"></p>

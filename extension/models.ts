@@ -1,4 +1,5 @@
 import { siteRules, presets } from "./presets.js";
+import { normalizeHost, parseDomainLines } from "./packs.js";
 import { setLanguage, t } from "./messages.js";
 import init, { admits, mask, completion, pause } from "./generated/umb_wasm.js";
 import { endpoint, generate, type Provider } from "./providers.js";
@@ -28,20 +29,10 @@ function validate(c: Config) {
       if (!match || !hosts.delete(match[1])) throw Error();
     }
   }
-  function normalize(host: string) {
-    if (/[/\\@?#:%]/.test(host)) throw Error();
-    const url = new URL("https://" + host);
-    if (!url.hostname || url.hostname.endsWith(".") || url.hostname.includes("*")) throw Error();
-    return url.hostname;
-  }
-  const sites = c.sites.split(/\s+/).filter(Boolean).map(normalize);
+  const sites = c.sites.split(/\s+/).filter(Boolean).map(normalizeHost);
   if (c.apiAuto && (c.apiAuto !== true || c.kind === "builtin" || c.mode !== "allow" ||
       !sites.length || !["fixed", "adaptive"].includes(c.trigger ?? ""))) throw Error();
-  const domains = (c.domains ?? "").split(/\r?\n/).filter(line => line.trim()).map(line => {
-    const match = /^(\S+)\s+(.+)$/.exec(line.trim());
-    if (!match) throw Error();
-    return normalize(match[1]) + " " + match[2];
-  }).join("\n");
+  const domains = parseDomainLines(c.domains ?? "").join("\n");
   if (c.kind === "builtin") {
     if (c.key || c.base || !["en", "ru", "de", "fr", "it", "es"].includes(c.model)) throw Error();
   } else if (c.mode !== "off" || c.key) endpoint(c);

@@ -53,6 +53,12 @@ const messages: Record<Language, Record<string, string>> = {
     "models.sending": "Waiting for a response…",
     "models.saved": "Saved.",
 
+    "packs.importError": "Could not import the pack. Check that it is a valid umb.site-rules v1 JSON file under 16 KiB.",
+    "packs.present": "Already present: {rule}",
+    "packs.replacePreset": "A rule for {host} replaces the active site preset: {preset}",
+    "packs.applied": "Rules added. Save model is still required.",
+    "packs.exportError": "Add valid site rules before exporting.",
+
     "sessions.title": "Sessions",
     "sessions.select": "Snapshot",
     "sessions.refresh": "Compare",
@@ -176,6 +182,12 @@ const messages: Record<Language, Record<string, string>> = {
     "models.chrome.unavailable": "Das integrierte Chrome-Modell ist für diese Sprache oder dieses Gerät nicht verfügbar.",
     "models.sending": "Warte auf eine Antwort…",
     "models.saved": "Gespeichert.",
+
+    "packs.importError": "Das Paket konnte nicht importiert werden. Prüfen Sie, ob es sich um eine gültige umb.site-rules-v1-JSON-Datei unter 16 KiB handelt.",
+    "packs.present": "Bereits vorhanden: {rule}",
+    "packs.replacePreset": "Eine Regel für {host} ersetzt die aktive Website-Vorgabe: {preset}",
+    "packs.applied": "Regeln hinzugefügt. „Modell speichern“ ist weiterhin erforderlich.",
+    "packs.exportError": "Fügen Sie vor dem Exportieren gültige Website-Regeln hinzu.",
 
     "sessions.title": "Sitzungen",
     "sessions.select": "Momentaufnahme",
@@ -301,6 +313,12 @@ const messages: Record<Language, Record<string, string>> = {
     "models.sending": "Esperando una respuesta…",
     "models.saved": "Guardado.",
 
+    "packs.importError": "No se pudo importar el paquete. Comprueba que sea un archivo JSON umb.site-rules v1 válido de menos de 16 KiB.",
+    "packs.present": "Ya presente: {rule}",
+    "packs.replacePreset": "Una regla para {host} sustituye al ajuste activo del sitio: {preset}",
+    "packs.applied": "Reglas añadidas. Todavía hay que pulsar «Guardar modelo».",
+    "packs.exportError": "Añade reglas de sitio válidas antes de exportar.",
+
     "sessions.title": "Sesiones",
     "sessions.select": "Instantánea",
     "sessions.refresh": "Comparar",
@@ -424,6 +442,12 @@ const messages: Record<Language, Record<string, string>> = {
     "models.chrome.unavailable": "Il modello integrato di Chrome non è disponibile per questa lingua o questo dispositivo.",
     "models.sending": "In attesa di una risposta…",
     "models.saved": "Salvato.",
+
+    "packs.importError": "Impossibile importare il pacchetto. Controlla che sia un file JSON umb.site-rules v1 valido inferiore a 16 KiB.",
+    "packs.present": "Già presente: {rule}",
+    "packs.replacePreset": "Una regola per {host} sostituisce la preimpostazione attiva del sito: {preset}",
+    "packs.applied": "Regole aggiunte. È ancora necessario selezionare «Salva modello».",
+    "packs.exportError": "Aggiungi regole per sito valide prima di esportare.",
 
     "sessions.title": "Sessioni",
     "sessions.select": "Istantanea",
@@ -549,6 +573,12 @@ const messages: Record<Language, Record<string, string>> = {
     "models.sending": "En attente d’une réponse…",
     "models.saved": "Enregistré.",
 
+    "packs.importError": "Impossible d’importer le paquet. Vérifiez qu’il s’agit d’un fichier JSON umb.site-rules v1 valide de moins de 16 Kio.",
+    "packs.present": "Déjà présent : {rule}",
+    "packs.replacePreset": "Une règle pour {host} remplace le préréglage actif du site : {preset}",
+    "packs.applied": "Règles ajoutées. « Enregistrer le modèle » est toujours nécessaire.",
+    "packs.exportError": "Ajoutez des règles de site valides avant l’export.",
+
     "sessions.title": "Sessions",
     "sessions.select": "Instantané",
     "sessions.refresh": "Comparer",
@@ -672,6 +702,12 @@ const messages: Record<Language, Record<string, string>> = {
     "models.chrome.unavailable": "Встроенная модель Chrome недоступна для этого языка или устройства.",
     "models.sending": "Ожидаем ответ…",
     "models.saved": "Сохранено.",
+
+    "packs.importError": "Не удалось импортировать набор. Проверьте, что это корректный JSON umb.site-rules v1 не более 16 КиБ.",
+    "packs.present": "Уже есть: {rule}",
+    "packs.replacePreset": "Новое правило для {host} заменит активную подсказку сайта: {preset}",
+    "packs.applied": "Правила добавлены. Всё ещё нужно нажать «Сохранить модель».",
+    "packs.exportError": "Добавьте корректные правила сайтов перед экспортом.",
 
     "sessions.title": "Сеансы",
     "sessions.select": "Снимок",

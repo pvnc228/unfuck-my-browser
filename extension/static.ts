@@ -102,6 +102,41 @@ const translations: Record<string, readonly [string, string, string, string, str
     "example.org Usa un tono profesional",
     "example.org Usa un tono professionale"
   ],
+  "Набор правил сайтов · JSON-файл": [
+    "Site rule pack · JSON file",
+    "Website-Regelpaket · JSON-Datei",
+    "Paquet de règles de site · fichier JSON",
+    "Paquete de reglas de sitio · archivo JSON",
+    "Pacchetto di regole per sito · file JSON"
+  ],
+  "Скачать правила сайтов": [
+    "Download site rules",
+    "Website-Regeln herunterladen",
+    "Télécharger les règles de site",
+    "Descargar reglas de sitio",
+    "Scarica regole per sito"
+  ],
+  "Проверка набора правил": [
+    "Pack preview",
+    "Paketvorschau",
+    "Aperçu du paquet",
+    "Vista previa del paquete",
+    "Anteprima del pacchetto"
+  ],
+  "Итоговые правила сайтов": [
+    "Resulting site rules",
+    "Resultierende Website-Regeln",
+    "Règles de site résultantes",
+    "Reglas de sitio resultantes",
+    "Regole per sito risultanti"
+  ],
+  "Применить к правилам сайтов": [
+    "Apply to site rules",
+    "Auf Website-Regeln anwenden",
+    "Appliquer aux règles de site",
+    "Aplicar a las reglas de sitio",
+    "Applica alle regole per sito"
+  ],
   "Запросы и расходы · UTC": ["Requests and costs · UTC", "Anfragen und Kosten · UTC", "Requêtes et coûts · UTC", "Solicitudes y costes · UTC", "Richieste e costi · UTC"],
   "Считаются попытки отправки во все модели. Неделя с понедельника. Пустое поле отключает лимит.": [
     "Attempts to send to all models are counted. The week starts on Monday. Leave the field empty to disable the limit.",
