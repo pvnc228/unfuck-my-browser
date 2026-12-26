@@ -481,6 +481,23 @@ async def run(root, pw):
         await options.select_option("#ai-trigger", "fixed")
         await options.check("#ai-auto")
         assert await options.is_checked("#ai-auto")
+        # Choosing or cancelling a pack file must not clear automatic-send consent;
+        # only Apply edits site rules through the manual-edit consent path.
+        await upload_pack({"format": "umb.site-rules", "version": 2, "rules": []})
+        await options.wait_for_function(
+            "() => document.querySelector('#pack-status').textContent.trim() !== ''"
+        )
+        assert await options.is_checked("#ai-auto")
+        await upload_pack({
+            "format": "umb.site-rules",
+            "version": 1,
+            "rules": [{"host": "docs.example", "instruction": "Prefer short paragraphs."}],
+        })
+        await options.locator("#pack-preview").wait_for(state="visible")
+        await options.click("#pack-cancel")
+        await options.locator("#pack-preview").wait_for(state="hidden")
+        assert await options.is_checked("#ai-auto")
+        await options.evaluate("document.querySelector('#pack-status').textContent = ''")
         await save()
         saved = await saved_config()
         assert saved["apiAuto"] is True and saved["trigger"] == "fixed", saved

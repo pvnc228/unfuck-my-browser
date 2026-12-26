@@ -121,7 +121,8 @@ export function modelSettings(panel: HTMLElement) {
     auto.disabled = mode.value !== "allow" || !sites.value.trim();
   }
   panel.addEventListener("input", event => {
-    if (event.target !== auto) auto.checked = false;
+    // Choosing a pack file is not a model-setting edit; only a manual change clears consent.
+    if (event.target !== auto && event.target !== packFile) auto.checked = false;
     updateAuto();
   });
   control("reset-presets").onclick = () => {
