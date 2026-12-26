@@ -6,7 +6,8 @@ import { languages, classes, splits } from "./typing-corpus.mjs";
 import { formatText, loadContextFixtures, evaluateContext } from "./typing-context.mjs";
 
 const tokenPattern = /\p{L}+/gu;
-const allowedText = /^[\p{L}\s.,!?;:'"«»“”‘’…\-–—()]+$/u;
+const allowedText = /^[\p{L}\p{Z}.,!?;:'"«»“”‘’…\-–—()]+$/u;
+const forbiddenChars = /\p{C}/u;
 const forbiddenPattern = /https?:\/\/|www\.|@|#|\\\\|<|>|\[|\]|\{|\}/i;
 const domainPattern = /[\p{L}]\.[\p{L}]/u;
 
@@ -37,7 +38,7 @@ export function realSentenceAllowed(text, lang, { cc0 = false, author = "", know
   const tokens = contextTokens(normalized);
   if (tokens.length < 3 || tokens.length > 30) return false;
   if (normalized.length > 160) return false;
-  if (forbiddenPattern.test(normalized) || domainPattern.test(normalized)) return false;
+  if (forbiddenChars.test(normalized) || forbiddenPattern.test(normalized) || domainPattern.test(normalized)) return false;
   if (!allowedText.test(normalized)) return false;
   if (!cc0 && !author.trim()) return false;
   if (lang !== "de") {

@@ -633,7 +633,7 @@
       item.id = box.id + "-" + index;
       item.setAttribute("role", "option");
       item.textContent = word;
-      item.style.cssText = "all:initial!important;display:block!important;box-sizing:border-box!important;padding:0 4px!important;font:inherit!important;line-height:20px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;color:inherit!important;background:transparent!important";
+      item.style.cssText = "all:initial!important;display:block!important;box-sizing:border-box!important;padding:0 4px!important;font:inherit!important;line-height:20px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;color:inherit!important;background:transparent!important;pointer-events:none!important";
       box.append(item);
       return item;
     });

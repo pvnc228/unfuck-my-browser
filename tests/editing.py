@@ -252,6 +252,14 @@ async def check_editing(ctx, options, stop_worker):
     for i in range(1, count):
         assert await items.nth(i).get_attribute("aria-selected") is None
     assert await box.evaluate("e => getComputedStyle(e).pointerEvents") == "none"
+    for i in range(count):
+        assert await items.nth(i).evaluate("e => getComputedStyle(e).pointerEvents") == "none"
+    assert await page.evaluate("""() => {
+        const option = document.querySelector("[role=option]");
+        const rect = option.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        return hit !== option && !option.contains(hit);
+    }""") is True
     assert await a.evaluate("e => [e.selectionStart, e.selectionEnd, document.activeElement === e]") == [5, 5, True]
     await page.keyboard.press("ArrowDown")
     assert await a.get_attribute("aria-activedescendant") == ids[1]
@@ -424,16 +432,30 @@ async def check_editing(ctx, options, stop_worker):
     assert await conflict.get_attribute("aria-activedescendant") == "page-option"
     assert await conflict.get_attribute("aria-autocomplete") == "both"
 
-    await options.evaluate("chrome.storage.local.set({language: 'en'})")
-    await page.bring_to_front()
-    await a.fill("")
-    await a.focus()
-    await page.keyboard.type("helo ")
-    await box.wait_for()
-    assert await box.get_attribute("aria-label") == "Spelling suggestions"
-    await page.keyboard.press("Escape")
-    await box.wait_for(state="detached")
+    labels = {
+        "en": "Spelling suggestions",
+        "ru": "Варианты исправления",
+        "de": "Korrekturvorschläge",
+        "fr": "Suggestions de correction",
+        "es": "Sugerencias de corrección",
+        "it": "Suggerimenti di correzione",
+    }
+    for code, label in labels.items():
+        await options.evaluate("code => chrome.storage.local.set({language: code})", code)
+        await page.wait_for_timeout(50)
+        await page.bring_to_front()
+        await a.fill("")
+        await a.focus()
+        await page.keyboard.type("helo ")
+        await box.wait_for()
+        assert await box.get_attribute("aria-label") == label, (
+            code,
+            await box.get_attribute("aria-label"),
+        )
+        await page.keyboard.press("Escape")
+        await box.wait_for(state="detached")
     await options.evaluate("chrome.storage.local.set({language: 'ru'})")
+    await page.wait_for_timeout(50)
     await page.bring_to_front()
 
     await page.set_viewport_size({"width": 320, "height": 600})

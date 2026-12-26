@@ -51,10 +51,14 @@ function parseAttribution(text) {
         assert.equal(cells.length, 3, line);
         const username = cells[2].replaceAll("\\|", "|");
         assert.ok(username && !/[\r\n\t]/.test(username), "public username");
-        ccBy.set(`${cells[0]}:${cells[1]}`, username);
+        const key = `${cells[0]}:${cells[1]}`;
+        assert.ok(!ccBy.has(key), `duplicate CC-BY attribution ${key}`);
+        ccBy.set(key, username);
       } else {
         assert.equal(cells.length, 2, line);
-        cc0.set(`${cells[0]}:${cells[1]}`, true);
+        const key = `${cells[0]}:${cells[1]}`;
+        assert.ok(!cc0.has(key), `duplicate CC0 record ${key}`);
+        cc0.set(key, true);
       }
     }
   }
@@ -178,8 +182,20 @@ test("real context fixtures: schema, filters, provenance, attribution and frozen
     docBytes += statSync(resolve(fixtureDir, name)).size;
   }
   assert.ok(jsonlBytes + docBytes <= 384 * 1024, `fixture/docs budget ${jsonlBytes + docBytes}`);
+  assert.equal(attribution.ccBy.size, 580);
+  assert.equal(attribution.cc0.size, 18);
   assert.deepEqual(new Set(attribution.ccBy.keys()), new Set(usedCcBy.keys()));
   assert.deepEqual(new Set(attribution.cc0.keys()), new Set(usedCc0.keys()));
+  const frozenDocs = {
+    "PROVENANCE.md": [8669, "ad27d91cafac63e52ba574d50cad2a939e063198260f77d98966b11ddc7a3d6b"],
+    "NOTICE.md": [9575, "5752bc459a5ac5721ff042b5be882a43c0093dbe9a97a49415e6e30087ee4d61"],
+    "ATTRIBUTION.md": [18165, "b900282db7afd50118ddb9c5e8bf6113a1d02ec28217d90022b595fc8ddda1df"],
+  };
+  for (const [name, [size, digest]] of Object.entries(frozenDocs)) {
+    const bytes = readFileSync(resolve(fixtureDir, name));
+    assert.equal(bytes.length, size, `${name} bytes`);
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), digest, `${name} digest`);
+  }
   for (const row of attributionText.split("\n")) assert.doesNotMatch(row, /\d{4}-\d{2}-\d{2}/);
   assert.match(provenance, /umb-p20-real-context-v1/);
   assert.match(provenance, /umb-p20-real-hint-v1/);
@@ -227,6 +243,8 @@ test("real context helpers: deterministic filters, selection and synthetic rerun
   assert.equal(realSentenceAllowed("The Quick brown fox jumps over the lazy dog", "en", { cc0: true }), false);
   assert.equal(realSentenceAllowed("Visit example.com now please", "en", { cc0: true }), false);
   assert.equal(realSentenceAllowed("Write to user@example today please", "en", { cc0: true }), false);
+  assert.equal(realSentenceAllowed("The quick brown fox\tjumps", "en", { cc0: true }), false);
+  assert.equal(realSentenceAllowed("The quick brown fox\njumps", "en", { cc0: true }), false);
   assert.equal(realSentenceAllowed("The quick <b>brown</b> fox jumps", "en", { cc0: true }), false);
   assert.equal(realSentenceAllowed("The quick brown fox jumps", "en", { cc0: false, author: "" }), false);
   assert.equal(realSentenceAllowed("The quick brown fox jumps", "en", { cc0: true, author: "" }), true);

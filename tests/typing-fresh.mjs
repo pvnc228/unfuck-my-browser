@@ -39,10 +39,13 @@ export async function evaluateFresh(root, split = "heldout") {
       for (const row of rows) {
         const targets = row.gold !== undefined ? [row.gold] : row.accept;
         const known = lex.known(row.input);
-        if (known) stats.known_input++;
-        const ranked = known ? undefined : rank(lex, row.input);
+        if (known) {
+          stats.known_input++;
+          continue;
+        }
+        const ranked = rank(lex, row.input);
         const top = ranked?.replacement ?? null;
-        const list = known ? [] : lex.candidates(row.input, top ?? "").slice(0, 5);
+        const list = lex.candidates(row.input, top ?? "").slice(0, 5);
         const baseHit = top !== null && targets.includes(top);
         const hybridHit = targets.some(target => list.includes(target));
         stats.n++;
@@ -60,11 +63,9 @@ export async function evaluateFresh(root, split = "heldout") {
         if (hybridHit) stats.hybrid_hits++;
         if (hybridHit && !baseHit) stats.gained++;
         if (baseHit && !hybridHit) stats.lost++;
-        if (!known) {
-          stats.list_size_sum += list.length;
-          stats.list_size_max = Math.max(stats.list_size_max, list.length);
-          if (list.length >= 2) stats.list_at_least_2++;
-        }
+        stats.list_size_sum += list.length;
+        stats.list_size_max = Math.max(stats.list_size_max, list.length);
+        if (list.length >= 2) stats.list_at_least_2++;
       }
       result.languages[lang] = stats;
     }

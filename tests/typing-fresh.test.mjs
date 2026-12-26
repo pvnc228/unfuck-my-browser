@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { evaluateFresh } from "./typing-fresh.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const languages = ["en", "ru", "de", "fr", "es", "it"];
@@ -109,24 +110,40 @@ test("fresh fixtures: files, digests, schema, non-overlap and frozen split", () 
       assert.equal(new Set(group.map(row => row.split)).size, 1, `${lang} ${key} crosses split`);
     }
     assert.equal(held.length, 40, `${lang} heldout fills to 40 unless pool smaller`);
-    // The committed heldout rows are the first whole hash-ordered groups up to 40.
-    const heldGroups = new Map();
-    for (const row of held) {
-      const key = row.input.toLowerCase();
-      if (!heldGroups.has(key)) heldGroups.set(key, []);
-      heldGroups.get(key).push(row);
-    }
-    const ordered = [...heldGroups.keys()].sort((a, b) =>
-      freshKey(lang, a).localeCompare(freshKey(lang, b)) || a.localeCompare(b));
-    let count = 0;
-    for (let index = 0; index < ordered.length; index++) {
-      const size = heldGroups.get(ordered[index]).length;
-      if (index < ordered.length - 1) {
-        assert.ok(count + size <= 40);
-        count += size;
-      } else {
-        assert.ok(count + size <= 40);
+    const groupsFor = rows => {
+      const groups = new Map();
+      for (const row of rows) {
+        const key = row.input.toLowerCase();
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(row);
       }
+      return groups;
+    };
+    const orderGroups = groups => [...groups.keys()].sort((a, b) =>
+      freshKey(lang, a).localeCompare(freshKey(lang, b)) || a.localeCompare(b));
+    const heldGroups = groupsFor(held);
+    const tuneGroups = groupsFor(tune);
+    const heldOrder = orderGroups(heldGroups);
+    const tuneOrder = orderGroups(tuneGroups);
+    let heldCount = 0;
+    for (const key of heldOrder) heldCount += heldGroups.get(key).length;
+    assert.equal(heldCount, held.length);
+    assert.ok(heldCount <= 40);
+    let tuneCount = 0;
+    for (const key of tuneOrder) tuneCount += tuneGroups.get(key).length;
+    assert.equal(tuneCount, tune.length);
+    assert.ok(tuneCount <= 40);
+    // With heldout filled first from hash-ordered groups, every tuned group must
+    // follow every heldout group. Omitted remaining pool groups are not committed,
+    // so the exact prefix boundary can only be reproduced with the pinned raw pool
+    // as documented in PROVENANCE.md.
+    if (heldOrder.length && tuneOrder.length) {
+      const lastHeld = heldOrder.at(-1);
+      const firstTune = tuneOrder[0];
+      const heldKey = [freshKey(lang, lastHeld), lastHeld];
+      const tuneKey = [freshKey(lang, firstTune), firstTune];
+      assert.ok(heldKey[0] < tuneKey[0] || (heldKey[0] === tuneKey[0] && heldKey[1] < tuneKey[1]),
+        `${lang} tune groups follow heldout hash order`);
     }
     for (const row of tune) {
       assert.ok(!heldGroups.has(row.input.toLowerCase()));
@@ -134,6 +151,22 @@ test("fresh fixtures: files, digests, schema, non-overlap and frozen split", () 
   }
   assert.equal(total, 54221);
   assert.ok(total <= 384 * 1024);
+});
+
+test("fresh heldout runner excludes known inputs from scored rows", async () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const result = await evaluateFresh(resolve(root, "dist"), "heldout");
+  const expectedKnown = { en: 1, ru: 7, de: 2, fr: 3, es: 10, it: 22 };
+  for (const lang of languages) {
+    const stats = result.languages[lang];
+    assert.equal(stats.rows, 40);
+    assert.equal(stats.known_input, expectedKnown[lang], `${lang} known inputs`);
+    assert.equal(stats.n, 40 - expectedKnown[lang], `${lang} scored rows`);
+    assert.equal(stats.baseline_exact + stats.baseline_accepted + stats.baseline_abstain +
+      stats.baseline_wrong_manual + stats.baseline_wrong_auto, stats.n, `${lang} buckets`);
+    assert.ok(stats.hybrid_hits <= stats.n);
+    assert.ok(stats.list_size_sum <= stats.n * 5);
+  }
 });
 
 test("fresh fixtures: extraction artifacts stay local and offline", () => {
