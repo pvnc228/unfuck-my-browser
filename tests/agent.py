@@ -123,10 +123,17 @@ async def instrument(ctx, window_id):
         globalThis.originalFetch = globalThis.fetch.bind(globalThis);
         globalThis.fetch = async (...args) => {
             globalThis.fetchCount++;
+            if (globalThis.agentFetchMock) return globalThis.agentFetchMock(...args);
             return globalThis.originalFetch(...args);
         };
         const query = chrome.tabs.query.bind(chrome.tabs);
         chrome.tabs.query = async filter => {
+            if (globalThis.incognitoActiveOverride && filter && filter.lastFocusedWindow) {
+                return [{id: 999998, windowId: globalThis.agentWindowId,
+                    url: 'https://umb.invalid/incognito-fake',
+                    title: 'Fictional Incognito Active', incognito: true, active: true,
+                    status: 'complete', pinned: false}];
+            }
             const result = await query(filter);
             if (filter && typeof filter.windowId === 'number' && filter.windowId === globalThis.agentWindowId) {
                 return [...result, {id: 999999, windowId: filter.windowId,
@@ -168,6 +175,12 @@ async def check_prompt(content, request, masked, absent):
 async def wait(popup, expression, timeout=6):
     async with asyncio.timeout(timeout):
         while not await evaluate(popup, expression):
+            await asyncio.sleep(0.05)
+
+
+async def wait_until(predicate, timeout=6):
+    async with asyncio.timeout(timeout):
+        while not await predicate():
             await asyncio.sleep(0.05)
 
 
@@ -264,6 +277,15 @@ async def run_plan(root, pw):
             )
             assert result == {"saved": True}, result
 
+        async def ledger():
+            return await options.evaluate(
+                """() => new Promise(resolve => {
+                const port = chrome.runtime.connect({name: 'models'});
+                port.onMessage.addListener(message => { port.disconnect(); resolve(message.totals); });
+                port.postMessage({action: 'get'});
+            })"""
+            )
+
         ollama = {
             "kind": "ollama",
             "base": receiver.origin,
@@ -352,9 +374,10 @@ async def run_plan(root, pw):
             const details = document.querySelector('#agent');
             const closed = !details.open;
             const height = details.getBoundingClientRect().height;
+            const collapsedDocument = document.documentElement.scrollHeight;
             const requestHidden = document.querySelector('#agent-request').getBoundingClientRect().height === 0;
             details.querySelector('summary').click();
-            return {closed, height, requestHidden, open: details.open,
+            return {closed, height, collapsedDocument, requestHidden, open: details.open,
                 expanded: details.getBoundingClientRect().height,
                 requestVisible: document.querySelector('#agent-request').getBoundingClientRect().height > 0,
                 role: document.querySelector('#agent-status').getAttribute('role'),
@@ -363,11 +386,13 @@ async def run_plan(root, pw):
         })()""")
         assert collapsed["closed"] and collapsed["open"], collapsed
         assert collapsed["expanded"] > collapsed["height"], collapsed
+        assert collapsed["height"] <= 20, collapsed
+        assert collapsed["collapsedDocument"] <= 600, collapsed
         assert collapsed["requestHidden"] and collapsed["requestVisible"] and collapsed["role"] == "status", collapsed
         assert collapsed["label"] == "Запрос" and collapsed["preview"] == "Показать запрос", collapsed
         await close_current(popup)
 
-        # Non-popup senders cannot open the agent port.
+        # Non-popup senders cannot open the agent port, including popup.html in a tab.
         options_port = await options.evaluate(
             """(() => new Promise(resolve => {
             const port = chrome.runtime.connect({name: 'agent'});
@@ -377,6 +402,18 @@ async def run_plan(root, pw):
         }))()"""
         )
         assert options_port == "disconnected", options_port
+        popup_tab = await ctx.new_page()
+        await popup_tab.goto(base_url + "popup.html")
+        tab_port = await popup_tab.evaluate(
+            """(() => new Promise(resolve => {
+            const port = chrome.runtime.connect({name: 'agent'});
+            port.onDisconnect.addListener(() => resolve('disconnected'));
+            port.onMessage.addListener(() => resolve('message'));
+            setTimeout(() => resolve('alive'), 1500);
+        }))()"""
+        )
+        assert tab_port == "disconnected", tab_port
+        await popup_tab.close()
 
         await activate(mail_tab["id"])
         popup = await open_popup()
@@ -392,6 +429,35 @@ async def run_plan(root, pw):
         )
         assert direct == {"reason": "request"}, direct
         assert not receiver.calls
+
+        # Simulated incognito popup context and incognito active tab are refused without requests.
+        incognito_ui = await evaluate(popup, """(() => {
+            const descriptor = Object.getOwnPropertyDescriptor(chrome.extension, 'inIncognitoContext');
+            try { Object.defineProperty(chrome.extension, 'inIncognitoContext', {configurable: true, value: true}); }
+            catch { return {supported: false}; }
+            document.querySelector('#agent-preview').click();
+            const result = {supported: true, status: document.querySelector('#agent-status').textContent,
+                sendHidden: document.querySelector('#agent-send').hidden,
+                cancelHidden: document.querySelector('#agent-cancel').hidden};
+            if (descriptor) Object.defineProperty(chrome.extension, 'inIncognitoContext', descriptor);
+            else delete chrome.extension.inIncognitoContext;
+            return result;
+        })()""")
+        assert incognito_ui["supported"], incognito_ui
+        assert incognito_ui == {"supported": True,
+            "status": "Запрос недоступен. Проверьте доступ сайта и API.",
+            "sendHidden": True, "cancelHidden": True}, incognito_ui
+        assert not receiver.calls
+        await worker_of(ctx).evaluate("globalThis.incognitoActiveOverride = true; true")
+        await set_request(popup, "Open fictional docs")
+        await click(popup, "#agent-preview")
+        await wait(popup, "document.querySelector('#agent-cancel').hidden && "
+            "!document.querySelector('#agent-preview').disabled")
+        status = await text_of(popup, "#agent-status")
+        assert status == "Запрос недоступен. Проверьте доступ сайта и API.", status
+        assert await evaluate(popup, "document.querySelector('#agent-send').hidden")
+        assert not receiver.calls
+        await worker_of(ctx).evaluate("globalThis.incognitoActiveOverride = false; true")
 
         # Preview masks and sends nothing; keyboard Enter previews and Esc cancels.
         await set_request(popup, f"Open fictional docs token=fiction-secret-441 {REQUEST_MARKER}")
@@ -822,7 +888,7 @@ async def run_plan(root, pw):
         await worker_of(ctx).evaluate("chrome.permissions.contains = globalThis.originalContains; true")
         await close_current(popup)
 
-        # Budget and rate denials stop before any request or tab call.
+        # Budget and rate denials stop before any request or tab call and keep the ledger intact.
         await activate_path("home")
         popup = await open_popup()
         await open_details(popup)
@@ -833,21 +899,285 @@ async def run_plan(root, pw):
         })
         before_calls = len(receiver.calls)
         before_fetch = await fetch_count(ctx)
+        ledger_before = await ledger()
         await reset_tab_calls(ctx)
         await prepare(popup, "Open fictional docs", None, terminal="terminal")
         status = await text_of(popup, "#agent-status")
         assert status == "Бюджета на месяц недостаточно для резерва.", status
         assert await evaluate(popup, "document.querySelector('#agent-run').hidden")
         assert len(receiver.calls) == before_calls and await fetch_count(ctx) == before_fetch
+        assert await ledger() == ledger_before
         assert not await tab_calls(ctx)
 
         await save_config({**ollama, "daily": 1})
+        ledger_before = await ledger()
         await reset_tab_calls(ctx)
         await prepare(popup, "Open fictional docs", None, terminal="terminal")
         status = await text_of(popup, "#agent-status")
         assert status == "Достигнут дневной лимит.", status
         assert len(receiver.calls) == before_calls and await fetch_count(ctx) == before_fetch
+        assert await ledger() == ledger_before
         assert not await tab_calls(ctx)
+        await save_config(ollama)
+        await close_current(popup)
+
+        # Post-reservation budget holds are released when no provider request starts.
+        cloud_ready = {
+            "kind": "openai", "base": "https://model.invalid/v1", "model": "fixture",
+            "key": "fictional-cloud-key", "mode": "allow", "sites": "umb.invalid",
+            "budget": 1000000, "inputRate": 1000000, "outputRate": 2000000, "ceiling": 1000,
+        }
+        await save_config(cloud_ready)
+        await worker_of(ctx).evaluate(
+            """() => {
+            globalThis.cloudCalls = [];
+            globalThis.cloudMode = 'hold';
+            globalThis.cloudResolve = undefined;
+            globalThis.agentFetchMock = async (url, opts) => {
+                if (String(url) !== 'https://model.invalid/v1/chat/completions') {
+                    return globalThis.originalFetch(url, opts);
+                }
+                globalThis.cloudCalls.push(JSON.parse(opts.body));
+                if (globalThis.cloudMode === 'hold') {
+                    return new Promise(resolve => {
+                        globalThis.cloudResolve = () => resolve(Response.json({
+                            choices: [{message: {content: '{"action":"none"}'}}],
+                            usage: {prompt_tokens: 10, completion_tokens: 5}
+                        }));
+                    });
+                }
+                if (globalThis.cloudMode === 'error') return new Response('', {status: 500});
+                return Response.json({choices: [{message: {content: '{"action":"none"}'}}],
+                    usage: {prompt_tokens: 10, completion_tokens: 5}});
+            };
+        }"""
+        )
+        cloud_fetches = """() => globalThis.cloudCalls.length"""
+        install_gate = """() => {
+            globalThis.originalContains ||= chrome.permissions.contains.bind(chrome.permissions);
+            const original = globalThis.originalContains;
+            globalThis.containsGate = {entered: false, used: false, allow: true, release: undefined};
+            chrome.permissions.contains = async request => {
+                const gate = globalThis.containsGate;
+                if (gate && !gate.used && request.origins?.some(origin => origin.includes('model.invalid'))) {
+                    gate.used = true;
+                    gate.entered = true;
+                    await new Promise(resolve => { gate.release = resolve; });
+                    if (!gate.allow) return false;
+                }
+                return original(request);
+            };
+        }"""
+        restore_contains = """() => {
+            if (globalThis.originalContains) chrome.permissions.contains = globalThis.originalContains;
+            globalThis.containsGate = undefined;
+        }"""
+        gate_flag = """name => !!globalThis.containsGate?.[name]"""
+        release_gate = """() => {
+            if (globalThis.containsGate?.release) globalThis.containsGate.release();
+        }"""
+
+        await activate_path("home")
+        popup = await open_popup()
+        await open_details(popup)
+        await reset_tab_calls(ctx)
+        ledger_before = await ledger()
+        await set_request(popup, "Open fictional docs")
+        await click(popup, "#agent-preview")
+        await wait(popup, "!document.querySelector('#agent-send').hidden")
+        await worker_of(ctx).evaluate(install_gate)
+        await click(popup, "#agent-send")
+        await wait_until(lambda: worker_of(ctx).evaluate(gate_flag, "entered"))
+        await click(popup, "#agent-cancel")
+        await worker_of(ctx).evaluate(release_gate)
+        await worker_of(ctx).evaluate(restore_contains)
+        assert await ledger() == ledger_before
+        assert await worker_of(ctx).evaluate(cloud_fetches) == 0
+        assert not await tab_calls(ctx)
+
+        # Lock during the post-preview permission await leaves no hold or quota counts.
+        await set_request(popup, "Open fictional docs")
+        await click(popup, "#agent-preview")
+        await wait(popup, "!document.querySelector('#agent-send').hidden")
+        await worker_of(ctx).evaluate(install_gate)
+        await click(popup, "#agent-send")
+        await wait_until(lambda: worker_of(ctx).evaluate(gate_flag, "entered"))
+        await vault(options, "lock")
+        await worker_of(ctx).evaluate(release_gate)
+        await worker_of(ctx).evaluate(restore_contains)
+        await wait_until(lambda: worker_of(ctx).evaluate("globalThis.cloudCalls.length === 0"))
+        await wait(popup, "document.querySelector('#agent-status').textContent.includes('заблокировано')")
+        await worker_of(ctx).evaluate("chrome.permissions.contains = globalThis.originalContains; true")
+        assert (await vault(options, "unlock", password="fictional session passphrase")).get("done")
+        assert await ledger() == ledger_before
+        assert await worker_of(ctx).evaluate(cloud_fetches) == 0
+        assert not await tab_calls(ctx)
+        await close_current(popup)
+        await activate_path("home")
+        popup = await open_popup()
+        await open_details(popup)
+
+        # Settings save during the permission await invalidates the old signal before reserve.
+        await save_config(cloud_ready)
+        ledger_before = await ledger()
+        await set_request(popup, "Open fictional docs")
+        await click(popup, "#agent-preview")
+        await wait(popup, "!document.querySelector('#agent-send').hidden")
+        await worker_of(ctx).evaluate(install_gate)
+        await click(popup, "#agent-send")
+        await wait_until(lambda: worker_of(ctx).evaluate(gate_flag, "entered"))
+        await save_config(ollama)
+        await worker_of(ctx).evaluate(release_gate)
+        await worker_of(ctx).evaluate(restore_contains)
+        await wait(popup, "document.querySelector('#agent-status').textContent.includes('изменились')")
+        assert await ledger() == ledger_before
+        assert await worker_of(ctx).evaluate(cloud_fetches) == 0
+        assert not await tab_calls(ctx)
+
+        # Permission loss during the await denies with no request or ledger change.
+        await save_config(cloud_ready)
+        ledger_before = await ledger()
+        await set_request(popup, "Open fictional docs")
+        await click(popup, "#agent-preview")
+        await wait(popup, "!document.querySelector('#agent-send').hidden")
+        await worker_of(ctx).evaluate(install_gate)
+        await click(popup, "#agent-send")
+        await wait_until(lambda: worker_of(ctx).evaluate(gate_flag, "entered"))
+        await worker_of(ctx).evaluate("globalThis.containsGate.allow = false; true")
+        await worker_of(ctx).evaluate(release_gate)
+        await worker_of(ctx).evaluate(restore_contains)
+        await wait(popup, "document.querySelector('#agent-cancel').hidden && "
+            "!document.querySelector('#agent-preview').disabled")
+        status = await text_of(popup, "#agent-status")
+        assert status == "Запрос недоступен. Проверьте доступ сайта и API.", status
+        assert await ledger() == ledger_before
+        assert await worker_of(ctx).evaluate(cloud_fetches) == 0
+        assert not await tab_calls(ctx)
+
+        # Tab change during the await invalidates the preview before reserve.
+        homes = pages["home"]
+        await set_request(popup, "Open fictional docs")
+        await click(popup, "#agent-preview")
+        await wait(popup, "!document.querySelector('#agent-send').hidden")
+        await worker_of(ctx).evaluate(install_gate)
+        await click(popup, "#agent-send")
+        await wait_until(lambda: worker_of(ctx).evaluate(gate_flag, "entered"))
+        await homes.evaluate("document.title = 'Fictional Home Changed'")
+        await worker_of(ctx).evaluate(release_gate)
+        await worker_of(ctx).evaluate(restore_contains)
+        await wait(popup, "document.querySelector('#agent-status').textContent.includes('изменились')")
+        await homes.evaluate("document.title = 'Fictional Home'")
+        assert await ledger() == ledger_before
+        assert await worker_of(ctx).evaluate(cloud_fetches) == 0
+        assert not await tab_calls(ctx)
+
+        # Cancel or lock while the reservation write is pending releases the hold.
+        pause_reserve = """() => {
+            const api = crypto.subtle;
+            if (!globalThis.originalEncrypt) globalThis.originalEncrypt = api.encrypt.bind(api);
+            const original = globalThis.originalEncrypt;
+            globalThis.reservePaused = false;
+            globalThis.reserveRelease = undefined;
+            api.encrypt = async (algorithm, ...args) => {
+                if (globalThis.pauseReserveWrite &&
+                    new TextDecoder().decode(algorithm.additionalData) === 'model/v1') {
+                    globalThis.pauseReserveWrite = false;
+                    globalThis.reservePaused = true;
+                    await new Promise(resolve => { globalThis.reserveRelease = resolve; });
+                }
+                return original(algorithm, ...args);
+            };
+        }"""
+        restore_encrypt = """() => {
+            if (globalThis.originalEncrypt) crypto.subtle.encrypt = globalThis.originalEncrypt;
+        }"""
+        await worker_of(ctx).evaluate(pause_reserve)
+        async def same_ledger():
+            return await ledger() == ledger_before
+        for mode in ("cancel", "lock", "tab"):
+            await save_config(cloud_ready)
+            ledger_before = await ledger()
+            await set_request(popup, "Open fictional docs")
+            await click(popup, "#agent-preview")
+            await wait(popup, "!document.querySelector('#agent-send').hidden")
+            await reset_tab_calls(ctx)
+            await worker_of(ctx).evaluate(
+                "globalThis.reservePaused = false; globalThis.reserveRelease = undefined; "
+                "globalThis.pauseReserveWrite = true; true"
+            )
+            await click(popup, "#agent-send")
+            await wait_until(lambda: worker_of(ctx).evaluate("globalThis.reservePaused === true"))
+            if mode == "cancel":
+                await click(popup, "#agent-cancel")
+            elif mode == "lock":
+                await vault(options, "lock")
+            else:
+                await homes.evaluate("document.title = 'Fictional Home Changed'")
+            await worker_of(ctx).evaluate("globalThis.reserveRelease(); true")
+            if mode == "lock":
+                await wait(popup, "document.querySelector('#agent-status').textContent.includes('заблокировано')")
+                assert (await vault(options, "unlock", password="fictional session passphrase")).get("done")
+                await close_current(popup)
+                await activate_path("home")
+                popup = await open_popup()
+                await open_details(popup)
+            else:
+                await wait(popup, "document.querySelector('#agent-cancel').hidden && "
+                    "!document.querySelector('#agent-preview').disabled")
+                if mode == "tab":
+                    await homes.evaluate("document.title = 'Fictional Home'")
+            await wait_until(same_ledger)
+            assert await ledger() == ledger_before, (mode, ledger_before, await ledger())
+            assert await worker_of(ctx).evaluate(cloud_fetches) == 0
+            assert not await tab_calls(ctx)
+        await worker_of(ctx).evaluate(restore_encrypt)
+
+        # A successful cloud request settles once; a provider error keeps the existing hold.
+        await save_config(cloud_ready)
+        await worker_of(ctx).evaluate("globalThis.cloudMode = 'hold'; true")
+        ledger_before = await ledger()
+        await set_request(popup, "Open fictional docs")
+        await click(popup, "#agent-preview")
+        await wait(popup, "!document.querySelector('#agent-send').hidden")
+        await click(popup, "#agent-send")
+        await wait_until(lambda: worker_of(ctx).evaluate("typeof globalThis.cloudResolve === 'function'"))
+        in_flight = await ledger()
+        assert in_flight["day"] == ledger_before["day"] + 1
+        assert in_flight["week"] == ledger_before["week"] + 1
+        assert in_flight["month"] == ledger_before["month"] + 1
+        assert in_flight["held"] == ledger_before["held"] + 3048
+        assert in_flight["spent"] == ledger_before["spent"]
+        await worker_of(ctx).evaluate("globalThis.cloudResolve(); true")
+        await wait(popup, "document.querySelector('#agent-cancel').hidden && "
+            "!document.querySelector('#agent-preview').disabled")
+        status = await text_of(popup, "#agent-status")
+        assert status == "Поддерживаемое действие с вкладками не найдено.", status
+        async def settled():
+            totals = await ledger()
+            return totals["held"] == ledger_before["held"] and totals["spent"] == ledger_before["spent"] + 20
+        await wait_until(settled)
+        totals = await ledger()
+        assert totals["day"] == ledger_before["day"] + 1
+        assert totals["week"] == ledger_before["week"] + 1
+        assert totals["month"] == ledger_before["month"] + 1
+        assert await worker_of(ctx).evaluate(cloud_fetches) == 1
+        body = await worker_of(ctx).evaluate("globalThis.cloudCalls[0]")
+        assert body["messages"] == [{"role": "user", "content": body["messages"][0]["content"]}]
+
+        ledger_before = await ledger()
+        await worker_of(ctx).evaluate("globalThis.cloudMode = 'error'; true")
+        await prepare(popup, "Open fictional docs", None, terminal="terminal")
+        status = await text_of(popup, "#agent-status")
+        assert status == "Не удалось выполнить запрос. Проверьте модель и доступ к сайту и повторите.", status
+        totals = await ledger()
+        assert totals["day"] == ledger_before["day"] + 1
+        assert totals["week"] == ledger_before["week"] + 1
+        assert totals["month"] == ledger_before["month"] + 1
+        assert totals["held"] == ledger_before["held"] + 3048
+        assert totals["spent"] == ledger_before["spent"]
+        assert await worker_of(ctx).evaluate(cloud_fetches) == 2
+        await worker_of(ctx).evaluate(restore_contains)
+        await worker_of(ctx).evaluate("globalThis.agentFetchMock = null; globalThis.cloudResolve = undefined; true")
         await save_config(ollama)
         await close_current(popup)
 
@@ -1000,6 +1330,71 @@ async def run_plan(root, pw):
         await options.evaluate("id => chrome.tabs.remove(id)", (await tab_for("hostile"))["id"])
         await hostile_page.close()
         await close_current(popup)
+
+        # Bidi controls in titles cannot reorder the displayed host in preview, plan or status.
+        bidi_page = await ctx.new_page()
+        await bidi_page.goto(BASE + "bidi")
+        bidi_title = "Fictional Bidi \u202e@evil.test"
+        await bidi_page.evaluate("title => { document.title = title; }", bidi_title)
+        await activate((await tab_for("bidi"))["id"])
+        popup = await open_popup()
+        await open_details(popup)
+        await reset_tab_calls(ctx)
+        await set_request(popup, "Close fictional bidi tab")
+        await click(popup, "#agent-preview")
+        await wait(popup, "!document.querySelector('#agent-send').hidden")
+        preview = await evaluate(popup, """(() => {
+            const status = document.querySelector('#agent-status');
+            const bdis = [...status.querySelectorAll('bdi')];
+            return {values: bdis.map(node => node.textContent),
+                styles: bdis.map(node => getComputedStyle(node).unicodeBidi),
+                text: status.textContent};
+        })()""")
+        assert "umb.invalid" in preview["values"], preview
+        assert preview["styles"] and all("isolate" in style for style in preview["styles"]), preview
+        assert preview["text"].startswith("umb.invalid →"), preview
+        receiver.responses.put_nowait('{"action":"close_tabs","query":"bidi"}')
+        await click(popup, "#agent-send")
+        await wait(popup, "!document.querySelector('#agent-run').hidden")
+        plan = await evaluate(popup, """(() => {
+            const item = document.querySelector('#agent-plan li');
+            const bdis = item ? [...item.querySelectorAll('bdi')] : [];
+            return {tags: item ? [...item.children].map(node => node.tagName) : [],
+                values: bdis.map(node => node.textContent),
+                styles: bdis.map(node => getComputedStyle(node).unicodeBidi)};
+        })()""")
+        assert plan["tags"] == ["BDI", "BDI"], plan
+        assert plan["values"] == [bidi_title, "umb.invalid"], plan
+        assert all("isolate" in style for style in plan["styles"]), plan
+        await click(popup, "#agent-cancel")
+        receiver.responses.put_nowait('{"action":"close_active_tab"}')
+        await prepare(popup, "Close active bidi tab", None, terminal="run")
+        heading = await evaluate(popup, """(() => {
+            const bdis = [...document.querySelectorAll('#agent-plan strong bdi')];
+            return {values: bdis.map(node => node.textContent),
+                styles: bdis.map(node => getComputedStyle(node).unicodeBidi)};
+        })()""")
+        assert heading["values"] == [bidi_title, "umb.invalid"], heading
+        assert all("isolate" in style for style in heading["styles"]), heading
+        await click(popup, "#agent-cancel")
+        receiver.responses.put_nowait('{"action":"switch_tab","query":"bidi"}')
+        await prepare(popup, "Switch to fictional bidi tab", None, terminal="run")
+        await click(popup, "#agent-run")
+        await wait(popup, "document.querySelector('#agent-cancel').hidden && "
+            "!document.querySelector('#agent-preview').disabled")
+        done = await evaluate(popup, """(() => {
+            const status = document.querySelector('#agent-status');
+            const bdis = [...status.querySelectorAll('bdi')];
+            return {values: bdis.map(node => node.textContent),
+                styles: bdis.map(node => getComputedStyle(node).unicodeBidi),
+                text: status.textContent};
+        })()""")
+        assert done["values"] == [bidi_title, "umb.invalid"], done
+        assert all("isolate" in style for style in done["styles"]), done
+        assert done["text"] == f"Вкладка уже активна: {bidi_title} · umb.invalid", done
+        assert not await tab_calls(ctx)
+        await close_current(popup)
+        await bidi_page.close()
 
         # Long URL wraps at 320 px and under zoom without horizontal overflow.
         await activate_path("home")

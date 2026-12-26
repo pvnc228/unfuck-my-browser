@@ -261,3 +261,25 @@ test("all six locales include every agent message with placeholders", async () =
     assert.ok(multiple.includes("3"), lang);
   }
 });
+
+test("options and privacy disclose agent transfers in all locales", () => {
+  const options = readFileSync("extension/options.html", "utf8");
+  const staticSource = readFileSync("extension/static.ts", "utf8");
+  const privacy = readFileSync("docs/privacy.md", "utf8");
+  const paragraph = options.split("\n").map(line => line.trim())
+    .find(line => line.startsWith("<p>Агент отправляет"));
+  assert.ok(paragraph, "options agent usage paragraph");
+  const key = paragraph.replace(/^<p>/, "").replace(/<\/p>$/, "");
+  const literal = JSON.stringify(key);
+  const start = staticSource.indexOf(literal);
+  assert.ok(start >= 0, "static.ts translation key");
+  const end = staticSource.indexOf("],", start);
+  assert.ok(end > start);
+  const lines = staticSource.slice(start, end).split("\n")
+    .filter(line => /^\s{4}".*",?$/.test(line));
+  assert.equal(lines.length, 5);
+  for (const line of lines) assert.match(line.toLowerCase(), /agent/);
+  assert.match(privacy, /agent sends your typed action request/i);
+  assert.match(privacy, /page text, selection, tab lists, addresses, titles, history and site rules are not included/i);
+  assert.match(privacy, /not persisted/i);
+});

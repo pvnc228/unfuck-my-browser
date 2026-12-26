@@ -98,10 +98,11 @@ ul, ol { padding-left: 20px; }
 .popup #vault > div { max-width: 100%; }
 #model-popup pre { white-space: pre-wrap; max-height: 12em; overflow: auto; unicode-bidi: plaintext; }
 #model-popup > button { padding: 5px 18px; }
-#agent { border-top: 1px solid var(--line); padding: 7px 18px; min-width: 0; }
+#agent { border-top: 1px solid var(--line); padding: 0 18px; min-width: 0; }
 #agent:not([open]) > :not(summary) { display: none !important; }
 #agent[open] { padding-bottom: 12px; }
-#agent summary { padding: 4px 0; }
+#agent summary { padding: 0; line-height: 16px; }
+#agent bdi { unicode-bidi: isolate; }
 #agent-request { width: 100%; }
 #agent-preview-text {
   white-space: pre-wrap; max-height: 10em; overflow: auto; unicode-bidi: plaintext;

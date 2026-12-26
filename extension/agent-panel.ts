@@ -24,6 +24,26 @@ function planTarget(value: unknown): PlanTarget | undefined {
   return { title: target.title, host: target.host };
 }
 
+// Fill a localized template with isolated <bdi> values so titles cannot reorder hosts.
+function fill(target: HTMLElement, key: string, values: Record<string, string>) {
+  const entries = Object.entries(values);
+  const tokens: Record<string, string> = {};
+  entries.forEach(([name], index) => { tokens[name] = "\u0000" + index + "\u0000"; });
+  const parts = t(key, tokens).split(/(\u0000\d+\u0000)/);
+  const nodes: Node[] = [];
+  for (const part of parts) {
+    const match = /^\u0000(\d+)\u0000$/.exec(part);
+    if (match) {
+      const bdi = document.createElement("bdi");
+      bdi.textContent = entries[Number(match[1])][1];
+      nodes.push(bdi);
+    } else if (part) {
+      nodes.push(document.createTextNode(part));
+    }
+  }
+  target.replaceChildren(...nodes);
+}
+
 export function agentPanel(panel: HTMLElement) {
   const summary = panel.querySelector<HTMLElement>("summary")!;
   const label = panel.querySelector<HTMLElement>("#agent-label")!;
@@ -83,6 +103,13 @@ export function agentPanel(panel: HTMLElement) {
     focusNode(status);
   }
 
+  function finishParts(key: string, values: Record<string, string>, state: "ok" | "error" | "" = "ok") {
+    clear();
+    fill(status, key, values);
+    status.dataset.state = state;
+    focusNode(status);
+  }
+
   function fail(message = t("agent.reason.failed")) {
     finish(message, "error");
   }
@@ -126,11 +153,11 @@ export function agentPanel(panel: HTMLElement) {
       planBox.append(line);
     };
     if (value.action === "open_tab" && typeof value.url === "string" && typeof value.host === "string") {
-      heading.textContent = t("agent.plan.open", { url: value.url, host: value.host });
+      fill(heading, "agent.plan.open", { url: value.url, host: value.host });
     } else if (value.action === "close_active_tab") {
       const target = planTarget(value.target);
       if (!target) return false;
-      heading.textContent = t("agent.plan.closeActive", { title: target.title, host: target.host });
+      fill(heading, "agent.plan.closeActive", { title: target.title, host: target.host });
       planBox.append(heading);
       warning();
       planBox.hidden = false;
@@ -142,7 +169,11 @@ export function agentPanel(panel: HTMLElement) {
       const list = document.createElement("ul");
       for (const target of targets) {
         const item = document.createElement("li");
-        item.textContent = target!.title + " · " + target!.host;
+        const title = document.createElement("bdi");
+        title.textContent = target!.title;
+        const host = document.createElement("bdi");
+        host.textContent = target!.host;
+        item.append(title, document.createTextNode(" · "), host);
         list.append(item);
       }
       planBox.append(heading, list);
@@ -152,7 +183,7 @@ export function agentPanel(panel: HTMLElement) {
     } else if (value.action === "switch_tab") {
       const target = planTarget(value.target);
       if (!target) return false;
-      heading.textContent = t("agent.plan.switch", { title: target.title, host: target.host });
+      fill(heading, "agent.plan.switch", { title: target.title, host: target.host });
       planBox.append(heading);
       if (value.noop === true) {
         const note = document.createElement("p");
@@ -169,27 +200,35 @@ export function agentPanel(panel: HTMLElement) {
     return true;
   }
 
-  function formatDone(done: unknown) {
-    if (!done || typeof done !== "object") return t("agent.reason.failed");
+  function doneParts(done: unknown): { key: string; values: Record<string, string> } | undefined {
+    if (!done || typeof done !== "object") return undefined;
     const value = done as Record<string, unknown>;
     if (value.action === "open_tab" && typeof value.url === "string") {
-      return t("agent.done.open", { url: value.url });
+      return { key: "agent.done.open", values: { url: value.url } };
     }
     if (value.action === "close_active_tab" && typeof value.title === "string" && typeof value.host === "string") {
-      return t("agent.done.closeActive", { title: value.title, host: value.host });
+      return { key: "agent.done.closeActive", values: { title: value.title, host: value.host } };
     }
-    if (value.action === "close_tabs" && typeof value.count === "number" && Number.isInteger(value.count) && value.count > 0) {
-      return t("agent.done.closeTabs", { count: value.count });
+    if (value.action === "close_tabs" && typeof value.count === "number" &&
+        Number.isInteger(value.count) && value.count > 0) {
+      return { key: "agent.done.closeTabs", values: { count: String(value.count) } };
     }
     if (value.action === "switch_tab" && typeof value.title === "string" && typeof value.host === "string") {
-      return t(value.noop === true ? "agent.done.noop" : "agent.done.switch", { title: value.title, host: value.host });
+      return { key: value.noop === true ? "agent.done.noop" : "agent.done.switch",
+        values: { title: value.title, host: value.host } };
     }
-    return t("agent.reason.failed");
+    return undefined;
   }
 
   function startPreview() {
     if (preview.disabled) return;
     clear();
+    if (chrome.extension.inIncognitoContext) {
+      status.textContent = t("inline.denied");
+      status.dataset.state = "error";
+      focusNode(status);
+      return;
+    }
     const channel = port = chrome.runtime.connect({ name: "agent" });
     preview.disabled = true;
     cancel.hidden = false;
@@ -216,7 +255,7 @@ export function agentPanel(panel: HTMLElement) {
         return fail();
       }
       body.textContent = value.text;
-      status.textContent = t(value.masked === true ? "models.preview.masked" : "models.preview", {
+      fill(status, value.masked === true ? "models.preview.masked" : "models.preview", {
         host: value.host, target: value.target, model: value.model
       });
       status.dataset.state = "";
@@ -271,7 +310,10 @@ export function agentPanel(panel: HTMLElement) {
       return;
     }
     if (msg.none === true) return finish(t("agent.reason.none"), "ok");
-    if (msg.done !== undefined) return finish(formatDone(msg.done), "ok");
+    if (msg.done !== undefined) {
+      const done = doneParts(msg.done);
+      return done ? finishParts(done.key, done.values, "ok") : fail();
+    }
     if (msg.limit !== undefined) return finish(limitMessage(msg.limit), "error");
     if (msg.reason !== undefined) return finish(reasonMessage(msg.reason), "error");
     if (msg.error) return fail();

@@ -43,12 +43,17 @@ function validate(c: Config) {
 
 async function source() {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (tab?.incognito) throw Error("incognito");
   const url = tab && address(tab);
   if (!url || tab.id === undefined || tab.status !== "complete") throw Error();
   const parsed = new URL(url);
   if (parsed.username || parsed.password || parsed.hostname.endsWith(".")) throw Error();
   return { id: tab.id, url, host: parsed.hostname, windowId: tab.windowId,
     title: typeof tab.title === "string" ? tab.title : "" };
+}
+
+function sourceReason(error: unknown) {
+  return error instanceof Error && error.message === "incognito" ? "denied" : "page";
 }
 
 let preparing: Promise<void> | undefined;
@@ -304,9 +309,11 @@ function agentPlanView(plan: Plan) {
 function agent(port: chrome.runtime.Port) {
   const sender = port.sender;
   const popupUrl = chrome.runtime.getURL("popup.html");
-  if (sender?.id !== chrome.runtime.id || sender.url !== popupUrl || sender.tab?.incognito ||
-      (sender.origin !== undefined && sender.origin !== new URL(popupUrl).origin) ||
-      (sender.frameId ?? 0) !== 0) return port.disconnect();
+  // Chrome 159 action-popup senders expose only id, url and origin. Any tab,
+  // frame or document sender (including popup.html opened as a tab) is rejected.
+  if (sender?.id !== chrome.runtime.id || sender.url !== popupUrl ||
+      sender.origin !== new URL(popupUrl).origin || sender.tab !== undefined ||
+      sender.frameId !== undefined || sender.documentId !== undefined) return port.disconnect();
 
   const lifetime = new AbortController();
   let state: AgentState | undefined;
@@ -414,6 +421,24 @@ function agent(port: chrome.runtime.Port) {
       windowId: current.windowId };
   }
 
+  function vaultJob<T>(work: (ticket: number) => Promise<T>) {
+    return new Promise<T | undefined>(resolve => {
+      let settled = false;
+      const finish = (value: T | undefined) => {
+        if (settled) return;
+        settled = true;
+        resolve(value);
+      };
+      serialize(async ticket => {
+        const value = await work(ticket);
+        finish(value);
+      }, () => {
+        fail();
+        finish(undefined);
+      });
+    });
+  }
+
   async function previewAgent(ticket: number, id: number, request: unknown) {
     if (lifetime.signal.aborted || id !== generation) return;
     if (typeof request !== "string" || !request.isWellFormed() || request.length > MAX_REQUEST) {
@@ -443,9 +468,9 @@ function agent(port: chrome.runtime.Port) {
     if (lifetime.signal.aborted || id !== generation) return;
     if (signal.aborted) return reply({ reason: expired(ticket, signal) ?? "stale" });
     let active: AgentActive;
-    try { active = await activeSource(); } catch {
+    try { active = await activeSource(); } catch (error) {
       if (lifetime.signal.aborted || id !== generation) return;
-      return reply({ reason: "page" });
+      return reply({ reason: sourceReason(error) });
     }
     if (lifetime.signal.aborted || id !== generation) return;
     if (!admits(config.mode, active.host, config.sites)) return reply({ reason: "denied" });
@@ -473,36 +498,55 @@ function agent(port: chrome.runtime.Port) {
     });
   }
 
-  async function sendAgent(ticket: number, msg: any) {
+  async function sendAgent() {
     const current = state;
     if (!current || current.phase !== "preview") return reply({ reason: "stale" });
     if (lifetime.signal.aborted) return;
-    const access = await modelAccess(ticket).catch(error => {
-      if (error instanceof Error && ["Locked", "No vault"].includes(error.message)) return undefined;
-      throw error;
+    current.phase = "sending";
+    const access = await vaultJob(async ticket => {
+      const access = await modelAccess(ticket).catch(error => {
+        if (error instanceof Error && ["Locked", "No vault"].includes(error.message)) return undefined;
+        throw error;
+      });
+      if (state !== current) return { stop: true as const };
+      if (!access) return { reason: "locked" as const };
+      const dead = expired(ticket, access.signal);
+      if (dead) return { reason: dead };
+      if (access.signal !== current.signal || !access.value) return { reason: "stale" as const };
+      const config: Config = access.value;
+      if (config.mode === "off") return { reason: "denied" as const };
+      return { config };
     });
-    if (state !== current) return;
-    if (!access) { clearState(); return reply({ reason: "locked" }); }
-    const { value, signal } = access;
-    const dead = expired(ticket, signal);
-    if (dead) { clearState(); return reply({ reason: dead }); }
-    if (signal !== current.signal || !value) { clearState(); return reply({ reason: "stale" }); }
-    const config: Config = value;
-    if (config.mode === "off") { clearState(); return reply({ reason: "denied" }); }
+    if (!access || lifetime.signal.aborted || state !== current) return;
+    if ("stop" in access) return;
+    if ("reason" in access) { clearState(); return reply({ reason: access.reason }); }
+    const { config } = access;
     const destination = config.kind === "builtin" ? undefined : endpoint(config);
-    if (!await permitted(destination)) {
+    let allowed: boolean;
+    try {
+      allowed = await permitted(destination);
+    } catch {
       if (state !== current) return;
+      clearState();
+      return reply({ error: true });
+    }
+    if (state !== current) return;
+    if (!allowed) {
       clearState();
       return reply({ reason: "denied" });
     }
-    if (state !== current) return;
+    if (lifetime.signal.aborted) return;
     let active: AgentActive;
-    try { active = await activeSource(); } catch {
+    try {
+      active = await activeSource();
+    } catch (error) {
       if (state !== current) return;
       clearState();
-      return reply({ reason: "page" });
+      return reply({ reason: sourceReason(error) });
     }
     if (state !== current) return;
+    if (lifetime.signal.aborted) return;
+    if (current.signal.aborted) { clearState(); return reply({ reason: "stale" }); }
     if (active.id !== current.active.id || active.url !== current.active.url ||
         active.windowId !== current.windowId) {
       clearState();
@@ -516,63 +560,80 @@ function agent(port: chrome.runtime.Port) {
       clearState();
       return reply({ reason: "key" });
     }
-    try { check(ticket); } catch { clearState(); return reply({ reason: "locked" }); }
-    const deadFinal = expired(ticket, signal);
-    if (deadFinal) { clearState(); return reply({ reason: deadFinal }); }
-    const settle = await reserve(ticket, config);
-    if (state !== current) return;
-    if (typeof settle === "string") { clearState(); return reply({ limit: settle }); }
-    let failure: string | undefined;
-    try {
-      if (!await permitted(destination)) failure = "denied";
-      else {
-        const currentActive = await activeSource();
-        if (currentActive.id !== current.active.id || currentActive.url !== current.active.url ||
-            currentActive.windowId !== current.windowId) failure = "stale";
-        else if (!admits(config.mode, currentActive.host, config.sites)) failure = "denied";
-        else {
-          check(ticket);
-          const late = expired(ticket, signal);
-          if (late) failure = late;
-        }
+    const result = await vaultJob(async ticket => {
+      if (state !== current || lifetime.signal.aborted) return { stop: true as const };
+      const access = await modelAccess(ticket).catch(error => {
+        if (error instanceof Error && ["Locked", "No vault"].includes(error.message)) return undefined;
+        throw error;
+      });
+      if (state !== current) return { stop: true as const };
+      if (!access) return { reason: "locked" as const };
+      const { value, signal } = access;
+      const dead = expired(ticket, signal);
+      if (dead) return { reason: dead };
+      if (signal !== current.signal || !value) return { reason: "stale" as const };
+      const latest: Config = value;
+      if (latest.mode === "off") return { reason: "denied" as const };
+      if (latest.kind !== config.kind || latest.base !== config.base || latest.model !== config.model ||
+          latest.key !== config.key || latest.mode !== config.mode || latest.sites !== config.sites) {
+        return { reason: "stale" as const };
       }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "";
-      failure = message === "Locked" ? "locked" : message === "stale" ? "stale" :
-        message === "denied" ? "denied" : "failed";
-    }
-    if (failure) {
-      try { await modelAccess(ticket, config, true); }
-      catch { /* Keep the reservation on lock or write failure. */ }
-      if (state !== current) return;
-      clearState();
-      return reply({ reason: failure });
-    }
-    if (state !== current) return;
-    operation?.abort();
-    const op = new AbortController();
-    operation = op;
-    const next: AgentPromptState = {
-      ...current, phase: destination ? "sending" : "builtin", active, destination, config, operation: op
-    };
-    state = next;
-    guard(next, ticket);
-    if (!destination) {
-      reply({ prompt: current.prompt, model: config.model });
-      return;
-    }
-    const abort = AbortSignal.any([signal, lifetime.signal, op.signal, AbortSignal.timeout(25000)]);
-    void requestModel(config, current.prompt, abort, settle).then(result => {
-      if (state !== next || lifetime.signal.aborted || signal.aborted || op.signal.aborted) return;
-      serialize(async nextTicket => {
+      if (latest.key && (current.request.includes(latest.key) || current.prompt.includes(latest.key))) {
+        return { reason: "key" as const };
+      }
+      const liveDestination = latest.kind === "builtin" ? undefined : endpoint(latest);
+      if ((liveDestination?.href ?? "Chrome") !== (destination?.href ?? "Chrome")) {
+        return { reason: "stale" as const };
+      }
+      const settle = await reserve(ticket, latest);
+      if (typeof settle === "string") {
+        if (state !== current) return { stop: true as const };
+        return { limit: settle };
+      }
+      const late = expired(ticket, signal);
+      if (state !== current || lifetime.signal.aborted || late || signal.aborted) {
+        // No provider request started: release the hold and undo the attempt counts.
+        try { await modelAccess(ticket, latest, true); }
+        catch { /* Keep the reservation on lock or write failure. */ }
+        if (state === current) {
+          clearState();
+          if (!lifetime.signal.aborted) reply({ reason: late ?? "stale" });
+        }
+        return { stopped: true as const };
+      }
+      operation?.abort();
+      const op = new AbortController();
+      operation = op;
+      const next: AgentPromptState = {
+        ...current, phase: liveDestination ? "sending" : "builtin", active,
+        destination: liveDestination, config: latest, operation: op
+      };
+      state = next;
+      guard(next, ticket);
+      if (!liveDestination) {
+        reply({ prompt: current.prompt, model: latest.model });
+        return { launched: true as const };
+      }
+      const abort = AbortSignal.any([signal, lifetime.signal, op.signal, AbortSignal.timeout(25000)]);
+      void requestModel(latest, current.prompt, abort, settle).then(result => {
+        if (state !== next || lifetime.signal.aborted || signal.aborted || op.signal.aborted) return;
+        serialize(async nextTicket => {
+          if (state !== next) return;
+          await completeAgent(nextTicket, next, result);
+        }, fail);
+      }, () => {
         if (state !== next) return;
-        await completeAgent(nextTicket, next, result);
-      }, fail);
-    }, () => {
-      if (state !== next) return;
-      clearState();
-      reply({ error: true });
+        clearState();
+        reply({ error: true });
+      });
+      return { launched: true as const };
     });
+    if (!result || lifetime.signal.aborted) return;
+    if ("reason" in result) {
+      if (state === current) { clearState(); reply({ reason: result.reason }); }
+    } else if ("limit" in result) {
+      if (state === current) { clearState(); reply({ limit: result.limit }); }
+    }
   }
 
   async function completeAgent(ticket: number, current: AgentPromptState, raw: unknown) {
@@ -584,10 +645,10 @@ function agent(port: chrome.runtime.Port) {
     if (!proposal) { clearState(); return reply({ reason: "invalid" }); }
     if (proposal.action === "none") { clearState(); return reply({ none: true }); }
     let active: AgentActive;
-    try { active = await activeSource(); } catch {
+    try { active = await activeSource(); } catch (error) {
       if (state !== current) return;
       clearState();
-      return reply({ reason: "page" });
+      return reply({ reason: sourceReason(error) });
     }
     if (state !== current) return;
     if (active.id !== current.active.id || active.url !== current.active.url ||
@@ -663,9 +724,9 @@ function agent(port: chrome.runtime.Port) {
       return reply({ reason: "denied" });
     }
     let active: AgentActive;
-    try { active = await activeSource(); } catch {
+    try { active = await activeSource(); } catch (error) {
       if (lifetime.signal.aborted) return;
-      return reply({ reason: "page" });
+      return reply({ reason: sourceReason(error) });
     }
     if (lifetime.signal.aborted) return;
     const deadActive = expired(ticket, signal);
@@ -741,7 +802,7 @@ function agent(port: chrome.runtime.Port) {
       return;
     }
     if (msg.action === "send") {
-      serialize(async ticket => { await sendAgent(ticket, msg); }, fail);
+      void sendAgent().catch(fail);
       return;
     }
     if (msg.action === "run") {

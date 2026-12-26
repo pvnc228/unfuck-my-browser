@@ -72,6 +72,13 @@ const translations: Record<string, readonly [string, string, string, string, str
     "Confía solo en direcciones verificadas. El servidor recibirá el texto y la clave. Incluso un servidor local puede reenviar datos.",
     "Fidati solo degli indirizzi verificati. Il server riceverà il testo e la chiave. Anche un server locale può inoltrare i dati."
   ],
+  "Агент отправляет введённый запрос действия в выбранную модель только после предпросмотра и явной отправки. Текст страницы, выделение, список вкладок, адреса, заголовки, история и правила сайтов не отправляются. Действуют те же правила доступа, блокировки хранилища и бюджета. Запросы и планы не сохраняются.": [
+    "The agent sends your typed action request to the selected model only after preview and explicit Send. Page text, selection, tab lists, addresses, titles, history and site rules are not sent. The same access, vault lock and budget rules apply. Requests and plans are not saved.",
+    "Der Agent sendet Ihre eingegebene Aktionsanfrage erst nach Vorschau und ausdrücklichem Senden an das ausgewählte Modell. Seitentext, Auswahl, Tab-Listen, Adressen, Titel, Verlauf und Websiteregeln werden nicht gesendet. Es gelten dieselben Zugriffs-, Tresor- und Budgetregeln. Anfragen und Pläne werden nicht gespeichert.",
+    "L’agent n’envoie votre demande d’action saisie au modèle choisi qu’après un aperçu et un envoi explicite. Le texte de la page, la sélection, la liste des onglets, les adresses, les titres, l’historique et les règles par site ne sont pas envoyés. Les mêmes règles d’accès, de verrouillage du coffre et de budget s’appliquent. Les demandes et les plans ne sont pas enregistrés.",
+    "El agente envía la solicitud de acción que escribes al modelo seleccionado solo tras la vista previa y un envío explícito. No se envían el texto de la página, la selección, la lista de pestañas, las direcciones, los títulos, el historial ni las reglas del sitio. Se aplican las mismas reglas de acceso, bloqueo de la bóveda y presupuesto. Las solicitudes y los planes no se guardan.",
+    "L’agente invia la richiesta di azione digitata al modello selezionato solo dopo l’anteprima e un invio esplicito. Testo della pagina, selezione, elenco delle schede, indirizzi, titoli, cronologia e regole del sito non vengono inviati. Valgono le stesse regole di accesso, blocco dell’archivio e budget. Richieste e piani non vengono salvati."
+  ],
   "Дополнение текста": ["Text completion", "Textergänzung", "Complétion de texte", "Completar texto", "Completamento del testo"],
   "Вручную": ["Manual", "Manuell", "Manuel", "Manual", "Manuale"],
   "Через 800 мс": ["After 800 ms", "Nach 800 ms", "Après 800 ms", "Tras 800 ms", "Dopo 800 ms"],
