@@ -4,7 +4,7 @@ This directory contains the bounded offline evaluation fixtures for P20.1, check
 
 ## License separation and attribution
 
-The project source code is GPL-3.0-or-later. The derived word pairs in `en.jsonl`, `ru.jsonl`, `de.jsonl`, `fr.jsonl`, `es.jsonl`, `it.jsonl` are data adapted from the sources below and are distributed under CC BY-SA 4.0 (with the MIT-licensed ai-forever pairs retaining MIT terms). The authored fictional control rows (`source: "authored-fictional-p20.1"`) are original test data for this repository. Keep these data notices with the source archive; see also the repository `NOTICE.txt`.
+The project source code is GPL-3.0-or-later. The derived word pairs in `en.jsonl`, `ru.jsonl`, `de.jsonl`, `fr.jsonl`, `es.jsonl`, `it.jsonl` are data adapted from the sources below and are distributed under CC BY-SA 4.0 (with the MIT-licensed ai-forever pairs retaining MIT terms). The authored fictional control rows (`source: "authored-fictional-p20.1"`) are original test data for this repository. Full attribution and license notices are in `tests/fixtures/typing/NOTICE.md` (included in the source archive with these fixtures); the repository root `NOTICE.txt` is unchanged and the extension ZIP does not include fixtures or this notice. These notices are attribution information, not legal advice and not a claim that they resolve every license question.
 
 ### Wikimedia Foundation (Wikipedia) — CC BY-SA 4.0
 
@@ -32,7 +32,7 @@ All eight files were fetched directly and matched the SHA-256 values above.
 
 ### ai-forever, Russian Spellcheck Benchmark — MIT
 
-- Source: ai-forever, Russian Spellcheck Benchmark, https://huggingface.co/datasets/ai-forever/spellcheck_benchmark at commit `3395aa540689e4393c3e18d063e73a5b99d7f047`; dataset card states "All our datasets are published by MIT License." Attribution: ai-forever (Nikita Martynov and contributors; see citation in the dataset card).
+- Source: ai-forever, Russian Spellcheck Benchmark, https://huggingface.co/datasets/ai-forever/spellcheck_benchmark at commit `3395aa540689e4393c3e18d063e73a5b99d7f047`. No `LICENSE` file exists in the pinned tree (verified 26 December 2026); the pinned dataset card declares `license: mit` and states "All our datasets are published by MIT License." Pinned card: https://huggingface.co/datasets/ai-forever/spellcheck_benchmark/blob/3395aa540689e4393c3e18d063e73a5b99d7f047/README.md . Attribution: ai-forever (Nikita Martynov, Mark Baushenko, Alexander Abramov, Alena Fenogenova, Anastasia Kozlova, Katerina Kolomeytseva and contributors; see citations in the dataset card). The pinned card does not state a separate copyright line; copyright attribution is represented as ai-forever. MIT License reference: https://opensource.org/license/mit . The full MIT copyright and permission notice is reproduced in `NOTICE.md`.
 - Pinned files (actual archive paths include the `data/` prefix; requests without `data/` returned HTTP 404 on 26 December 2026, and the files below matched the plan's SHA-256 values):
 
 | File at commit | URL | Bytes | SHA-256 |
@@ -89,6 +89,11 @@ Field-exclusion, Tab/undo/caret/IME and P12 coexistence checks remain browser-le
 ## Excluded and deferred sources
 
 Not adopted: GitHub Typo Corpus (per-repository terms and `license: null`, S3 JSONL returned HTTP 404, no Italian row in the paper); LeSpell (no repo license, paper CC-BY-NC-4.0); kartaslov `orfo_and_typos` (CC BY-NC-SA 4.0); CItA (research-only/no redistribution); wordfreq (layered terms, ~56.8 MB wheel, README rejects CSV extraction; not packaged). Deferred: Webis-QSpell-17 (German expansion), COWS-L2H (Spanish essay/metadata handling), MERLIN-DE (German expansion), FrequencyWords (existing packaged `crates/umb-core/common.txt` at SHA-256 `1d75e2430b128be2f160f18c430745312d837fe6646ec30ef13b84586ec58e8d`, 70,820 bytes, is unchanged and reused only as the baseline; no new frequency data).
+
+## Reproducibility and measurement limitations
+
+- The committed fixtures are a bounded selection from larger fetched pools; raw sources are not committed. Full-pool selection (first 60/next 60 by hash after filters, and the ru source-partition plus hash cap) relies on the pinned source URLs, revisions and SHA-256 values recorded above and the documented extraction rule; it cannot be re-derived from the committed fixtures alone. `tests/typing-corpus.test.mjs` verifies committed-row schema, dedupe, split disjointness, whole-group integrity and hash ordering/partition behavior within the committed rows for all six languages, including ru source partition and cap.
+- `tests/typing-corpus.mjs` reports a single-pass warm lookup gauge: after one lexicon warm-up lookup, each fixture row is timed once (one rank call per row) and the 95th percentile is reported. This is not the five-process P14 cold/warm protocol; it is useful as a relative offline baseline gauge and not a substitute for the P14 performance gates.
 
 ## Fixture file digests
 

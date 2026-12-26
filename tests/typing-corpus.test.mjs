@@ -211,39 +211,84 @@ test("fixtures: schema, provenance labels, bounds and authored controls", () => 
   assert(totalRows > 0);
 });
 
-test("fixtures: hash split rule reproduces tune/heldout and stays disjoint", () => {
+test("fixtures: committed-row hash ordering, dedupe and splits are uniform", () => {
+  // These checks verify committed-row schema/dedupe, whole-group split integrity and
+  // hash/source-partition behavior for all six languages. The full-pool first-60/next-60
+  // selection relies on the pinned raw sources (not committed) and the documented
+  // extraction rule in PROVENANCE.md; it cannot be re-derived from fixtures alone.
   const fixtures = loadFixtureRows();
   for (const lang of languages) {
     const rows = fixtures[lang];
     const sourceRows = rows.filter(row => row.split !== "control");
-    for (const split of ["tune", "heldout"]) {
-      const lower = rows.filter(row => row.split === split).map(row => row.input.toLowerCase());
-      const other = split === "tune" ? "heldout" : "tune";
-      const otherLower = new Set(rows.filter(row => row.split === other).map(row => row.input.toLowerCase()));
-      for (const value of lower) assert(!otherLower.has(value), `${lang} disjoint ${split}`);
+    assert.equal(new Set(rows.map(row => row.input)).size, rows.length, `${lang} exact input duplicates`);
+    const byLower = new Map();
+    for (const row of sourceRows) {
+      const key = row.input.toLowerCase();
+      if (!byLower.has(key)) byLower.set(key, []);
+      byLower.get(key).push(row);
     }
+    for (const [lower, group] of byLower) {
+      assert.match(hashKey(lang, lower), /^[0-9a-f]{64}$/);
+      assert.equal(new Set(group.map(row => row.split)).size, 1, `${lang}:${lower} lowercase group split across sides`);
+    }
+    const bySplit = split => sourceRows.filter(row => row.split === split);
+    const tune = bySplit("tune");
+    const heldout = bySplit("heldout");
+    assert.equal(tune.length, 60, `${lang} tune count`);
+    assert.equal(heldout.length, 60, `${lang} heldout count`);
+    const tuneLower = new Set(tune.map(row => row.input.toLowerCase()));
+    for (const row of heldout) assert(!tuneLower.has(row.input.toLowerCase()), `${lang} disjoint lowercase inputs`);
     if (lang === "ru") {
-      assert.equal(rows.filter(row => row.split === "tune").length, 60);
-      assert.equal(rows.filter(row => row.split === "heldout").length, 60);
+      // ru selects tune/heldout from separate source pools before the hash cap.
+      const tuneSources = new Set(sourcePartition.ruTune);
+      const heldSources = new Set(sourcePartition.ruHeldout);
+      const inSources = (row, allowed) => row.source.split("+").every(part => allowed.has(part));
+      for (const row of tune) assert(inSources(row, tuneSources), `${lang} tune source ${row.source}`);
+      for (const row of heldout) assert(inSources(row, heldSources), `${lang} heldout source ${row.source}`);
+      const tunePool = sourceRows.filter(row => inSources(row, tuneSources));
+      const heldPool = sourceRows.filter(row => inSources(row, heldSources));
+      assert.equal(tunePool.length + heldPool.length, sourceRows.length);
+      const tuneGroups = orderGroups(lang, tunePool);
+      const heldGroups = orderGroups(lang, heldPool);
+      // Whole hash-ordered groups fill up to 60 from each source pool.
+      for (const [pool, expected] of [[tuneGroups, tune], [heldGroups, heldout]]) {
+        assert.equal(pool.reduce((n, group) => n + group.length, 0), expected.length);
+        const picked = takeGroups(pool, 60);
+        assert.deepEqual(picked.map(row => row.input).sort(), expected.map(row => row.input).sort());
+        for (let i = 1; i < pool.length; i++) {
+          const previous = hashKey(lang, pool[i - 1][0]);
+          const current = hashKey(lang, pool[i][0]);
+          assert(previous <= current, `${lang} hash order`);
+        }
+      }
       continue;
     }
     const expected = new Map();
     const ordered = orderGroups(lang, sourceRows);
-    const tune = takeGroups(ordered, 60);
-    const used = new Set(tune);
+    for (let i = 1; i < ordered.length; i++) {
+      const previous = hashKey(lang, ordered[i - 1][0]);
+      const current = hashKey(lang, ordered[i][0]);
+      assert(previous <= current, `${lang} hash order`);
+    }
+    const pickedTune = takeGroups(ordered, 60);
+    const used = new Set(pickedTune);
     const remaining = ordered.filter(group => !group.every(row => used.has(row)));
-    const heldout = takeGroups(remaining, 60);
-    for (const row of tune) expected.set(row, "tune");
-    for (const row of heldout) expected.set(row, "heldout");
-    assert.equal(tune.length + heldout.length, sourceRows.length, `${lang} all source rows reproduced`);
+    const pickedHeldout = takeGroups(remaining, 60);
+    for (const row of pickedTune) expected.set(row, "tune");
+    for (const row of pickedHeldout) expected.set(row, "heldout");
+    assert.equal(pickedTune.length + pickedHeldout.length, sourceRows.length, `${lang} all source rows reproduced`);
     for (const row of sourceRows) {
       assert.equal(expected.get(row), row.split, `${lang}:${row.input} ${row.split}`);
     }
   }
 });
 
-test("provenance: pinned hashes, licenses and fixture digests are recorded", () => {
+test("provenance: pinned hashes, licenses, fixture digests and separate notice are recorded", () => {
   const provenance = readFileSync(resolve(fixtureDir, "PROVENANCE.md"), "utf8");
+  const notice = readFileSync(resolve(fixtureDir, "NOTICE.md"), "utf8");
+  const rootNotice = readFileSync(resolve(root, "NOTICE.txt"), "utf8");
+  assert.equal(sha256(Buffer.from(rootNotice, "utf8")), "83584d2022b85e3eab03353ab96f5544df573bf84c2a97f093b7576111854cd1");
+  assert.doesNotMatch(rootNotice, /tests\/fixtures\/typing|Offline typing evaluation/);
   const sourceHashes = [
     "3b6a9290e5aaad968da7ec769a5174adb45247688ef7ae097fd2dd80237a3050",
     "56e0fd3ede9fbd3fd365253273ceb1fe18b0b174a4689d4bec3d35c4a68e76d8",
@@ -265,6 +310,21 @@ test("provenance: pinned hashes, licenses and fixture digests are recorded", () 
   assert.match(provenance, /Excluded and deferred sources/);
   assert.match(provenance, /https:\/\/creativecommons\.org\/licenses\/by-sa\/4\.0\//);
   assert.match(provenance, /Raw source archives, wiki pages, learner essays\/sentences/);
+  assert.match(provenance, /NOTICE\.md/);
+  assert.match(provenance, /no `LICENSE` file exists in the pinned/i);
+  assert.match(provenance, /Reproducibility and measurement limitations/);
+  assert.match(provenance, /five-process P14/);
+  // Full attribution notices required for the fixture data.
+  assert.match(notice, /CC BY-SA 4\.0/);
+  assert.match(notice, /https:\/\/creativecommons\.org\/licenses\/by-sa\/4\.0\//);
+  assert.match(notice, /Wikipedia:Copyrights/);
+  assert.match(notice, /LICENSE\.md/);
+  assert.match(notice, /merlin-text-v1\.2\.zip/);
+  assert.match(notice, /https:\/\/opensource\.org\/license\/mit/);
+  assert.match(notice, /Copyright \(c\) ai-forever/);
+  assert.match(notice, /Permission is hereby granted, free of charge/);
+  assert.match(notice, /THE SOFTWARE IS PROVIDED "AS IS"/);
+  assert.match(notice, /blob\/3395aa540689e4393c3e18d063e73a5b99d7f047\/README\.md/);
   for (const lang of languages) {
     const path = resolve(fixtureDir, `${lang}.jsonl`);
     const digest = createHash("sha256").update(readFileSync(path)).digest("hex");
