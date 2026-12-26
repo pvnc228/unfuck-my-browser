@@ -62,8 +62,11 @@ export function selectRealContext(lang, input, target, sentences, known = undefi
     })) continue;
     const tokens = contextTokens(sentence.text);
     const lowered = tokens.map(token => token.toLowerCase());
-    const position = lowered.indexOf(target.toLowerCase());
-    if (position < 2) continue;
+    let position = -1;
+    for (let index = 2; index < lowered.length; index++) {
+      if (lowered[index] === target.toLowerCase()) { position = index; break; }
+    }
+    if (position < 0) continue;
     const before = lowered.slice(Math.max(0, position - 5), position)
       .map(token => token.normalize("NFC"));
     if (before.length < 2) continue;
