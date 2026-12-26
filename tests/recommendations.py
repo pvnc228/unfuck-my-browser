@@ -273,14 +273,38 @@ async def run(root, pw):
         )
         status = await evaluate(popup, "document.querySelector('#cleanup-status').textContent")
         assert status.startswith(
-            "Automatic discard is off. Idle tabs you can discard now: 3."
+            "Automatic discard is off. Idle tabs to discard: 3."
         ), status
-        assert "2 sec" in status and "no edits or interactive content detected" in status, status
+        assert "Idle for at least 2 sec" in status and "no edits or interactive content detected" in status, status
         assert "Pages reload when opened." in status, status
         assert await evaluate(
             popup, "document.querySelector('#cleanup-discard').textContent"
         ) == "Discard idle tabs"
         assert await evaluate(popup, "document.querySelector('#notice').textContent") == ""
+        await popup_wait(popup, "!document.querySelector('#automatic').disabled")
+        await worker.evaluate("""() => {
+            globalThis.__originalAlarmCreate = chrome.alarms.create.bind(chrome.alarms);
+            chrome.alarms.create = async () => {};
+        }""")
+        await evaluate(popup, "document.querySelector('#automatic').click()")
+        await popup_wait(
+            popup,
+            "!document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-status').textContent.startsWith('Idle tabs ready to discard: 3.')",
+            timeout=4,
+        )
+        assert await evaluate(popup, "document.querySelector('#automatic').checked")
+        await evaluate(popup, "document.querySelector('#automatic').click()")
+        await popup_wait(
+            popup,
+            "document.querySelector('#cleanup-status').textContent.startsWith('Automatic discard is off. Idle tabs to discard: 3.')",
+            timeout=4,
+        )
+        assert not await evaluate(popup, "document.querySelector('#automatic').checked")
+        await worker.evaluate("""() => {
+            chrome.alarms.create = globalThis.__originalAlarmCreate;
+            delete globalThis.__originalAlarmCreate;
+        }""")
         assert await evaluate(
             popup,
             "(() => { const button = document.querySelector('#cleanup-discard'); "
@@ -331,10 +355,122 @@ async def run(root, pw):
             popup,
             "document.querySelector('#cleanup').hidden && "
             "document.querySelector('#cleanup-discard').hidden && "
-            "document.querySelector('#cleanup-status').textContent === ''",
+            "document.querySelector('#cleanup-status').textContent === '' && "
+            "document.querySelector('#cleanup').getBoundingClientRect().height === 0 && "
+            "document.querySelector('#notice').getBoundingClientRect().height === 0",
         )
         await close_popup(popup)
-        print("P19: manual cleanup, exclusions, keyboard-free state and no writes", flush=True)
+        print("P19: manual cleanup, exclusions, reactive copy and no writes", flush=True)
+
+        stale_ids = [(await open_tab(BASE + "stale-old"))[0]]
+        stale_ids.append((await open_tab(BASE + "stale-new"))[0])
+        for tab_id in stale_ids:
+            await wait_complete(tab_id)
+        await worker.evaluate(
+            "async id => chrome.tabs.update(id, {pinned:true})", stale_ids[1]
+        )
+        await worker.evaluate(
+            "async id => chrome.tabs.update(id, {active:true})", active_id
+        )
+        await asyncio.sleep(2.3)
+        popup = await open_popup()
+        await popup_wait(
+            popup,
+            "!document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-status').textContent.includes('Idle tabs to discard: 1.')",
+        )
+        await evaluate(popup, """(() => {
+            window.__portMessages = [];
+            window.__port = chrome.runtime.connect({name: 'recommendations'});
+            window.__port.onMessage.addListener(message => window.__portMessages.push(message));
+            window.__port.postMessage({action: 'inspect'});
+            return true;
+        })()""")
+        await popup_wait(popup, "window.__portMessages.length === 1")
+        assert json.loads(await evaluate(popup, "JSON.stringify(window.__portMessages[0])")) == {
+            "count": 1, "automatic": False, "seconds": 2,
+        }
+        await worker.evaluate(
+            "async id => chrome.tabs.update(id, {pinned:false})", stale_ids[1]
+        )
+        await asyncio.sleep(0.4)
+        await evaluate(popup, "window.__port.postMessage({action: 'discard'}); true")
+        await popup_wait(popup, "window.__portMessages.length === 2")
+        assert json.loads(await evaluate(popup, "JSON.stringify(window.__portMessages[1])")) == {
+            "discarded": 1, "skipped": 0, "count": 1, "automatic": False, "seconds": 2,
+        }
+        assert await is_discarded(BASE + "stale-old")
+        assert not (await get_tab(stale_ids[1]))["discarded"]
+        await evaluate(popup, """(() => {
+            window.__port.disconnect();
+            window.__missingMessages = [];
+            window.__missingPort = chrome.runtime.connect({name: 'recommendations'});
+            window.__missingPort.onMessage.addListener(message => window.__missingMessages.push(message));
+            window.__missingPort.postMessage({action: 'discard'});
+            return true;
+        })()""")
+        await popup_wait(popup, "window.__missingMessages.length === 1")
+        assert json.loads(await evaluate(popup, "JSON.stringify(window.__missingMessages[0])")) == {
+            "error": True,
+        }
+        assert not (await get_tab(stale_ids[1]))["discarded"]
+        await evaluate(popup, "window.__missingPort.postMessage({action: 'inspect'}); true")
+        await popup_wait(popup, "window.__missingMessages.length === 2")
+        assert json.loads(await evaluate(popup, "JSON.stringify(window.__missingMessages[1])")) == {
+            "count": 1, "automatic": False, "seconds": 2,
+        }
+        await evaluate(popup, "window.__missingPort.disconnect(); true")
+        await popup_wait(
+            popup,
+            "!document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-status').textContent.includes('Idle tabs to discard: 1.')",
+        )
+        await close_popup(popup)
+        await worker.evaluate("async id => chrome.tabs.remove(id)", stale_ids[1])
+        print("P19: discard uses shown snapshot only; missing snapshot refuses and re-inspects", flush=True)
+
+        budget_ids = [
+            (await open_tab(BASE + "budget-slow"))[0],
+            (await open_tab(BASE + "budget-fast"))[0],
+        ]
+        for tab_id in budget_ids:
+            await wait_complete(tab_id)
+        await worker.evaluate(
+            "async id => chrome.tabs.update(id, {active:true})", active_id
+        )
+        await asyncio.sleep(2.3)
+        await worker.evaluate(
+            """slowId => {
+            globalThis.__originalSendMessage = chrome.tabs.sendMessage.bind(chrome.tabs);
+            chrome.tabs.sendMessage = (id, message, options) =>
+                id === slowId ? new Promise(() => {}) : globalThis.__originalSendMessage(id, message, options);
+        }""",
+            budget_ids[0],
+        )
+        popup = await open_popup()
+        await popup_wait(
+            popup,
+            "!document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-status').textContent.includes('Idle tabs to discard: 1.')",
+            timeout=5,
+        )
+        assert not (await get_tab(budget_ids[0]))["discarded"]
+        await evaluate(popup, "document.querySelector('#cleanup-discard').click()")
+        await popup_wait(
+            popup,
+            "document.querySelector('#notice').textContent.includes('Discarded tabs: 1.') && "
+            "document.querySelector('#cleanup').hidden",
+            timeout=5,
+        )
+        await close_popup(popup)
+        assert not (await get_tab(budget_ids[0]))["discarded"]
+        assert await is_discarded(BASE + "budget-fast")
+        await worker.evaluate("""async () => {
+            chrome.tabs.sendMessage = globalThis.__originalSendMessage;
+            delete globalThis.__originalSendMessage;
+        }""")
+        await worker.evaluate("async id => chrome.tabs.remove(id)", budget_ids[0])
+        print("P19: budget-omitted tab is omitted and never discarded", flush=True)
 
         changed_page = await ctx.new_page()
         await changed_page.goto(BASE + "changed1")
@@ -353,7 +489,7 @@ async def run(root, pw):
         await asyncio.sleep(2.3)
         popup = await open_popup()
         await popup_wait(
-            popup, "document.querySelector('#cleanup-status').textContent.includes('Idle tabs you can discard now: 2.')"
+            popup, "document.querySelector('#cleanup-status').textContent.includes('Idle tabs to discard: 2.')"
         )
         await changed_page.evaluate(
             "document.body.innerHTML = '<form><input></form>'"
@@ -382,10 +518,17 @@ async def run(root, pw):
         await asyncio.sleep(2.3)
         popup = await open_popup()
         await popup_wait(
-            popup, "document.querySelector('#cleanup-status').textContent.includes('Idle tabs you can discard now: 2.')"
+            popup, "document.querySelector('#cleanup-status').textContent.includes('Idle tabs to discard: 2.')"
         )
         await worker.evaluate(
             "async ids => chrome.tabs.remove(ids)", closing_ids
+        )
+        await popup_wait(
+            popup,
+            "document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-discard').hidden && "
+            "document.querySelector('#cleanup-status').textContent === ''",
+            timeout=5,
         )
         await close_popup(popup)
         popup = await open_popup()
@@ -396,7 +539,74 @@ async def run(root, pw):
             "document.querySelector('#cleanup-discard').hidden",
         )
         await close_popup(popup)
-        print("P19: changed candidate skipped, closed candidates hide", flush=True)
+        print("P19: changed candidate skipped; closed candidates hide live", flush=True)
+
+        reactive_id, _ = await open_tab(BASE + "reactive")
+        await wait_complete(reactive_id)
+        await worker.evaluate(
+            "async id => chrome.tabs.update(id, {pinned:true})", reactive_id
+        )
+        await worker.evaluate(
+            "async id => chrome.tabs.update(id, {active:true})", active_id
+        )
+        await asyncio.sleep(2.3)
+        popup = await open_popup()
+        await asyncio.sleep(0.6)
+        assert await evaluate(
+            popup,
+            "document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-discard').hidden",
+        )
+        await worker.evaluate(
+            "async id => chrome.tabs.update(id, {pinned:false})", reactive_id
+        )
+        await popup_wait(
+            popup,
+            "!document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-status').textContent.includes('Idle tabs to discard: 1.')",
+            timeout=4,
+        )
+        await worker.evaluate(
+            "async id => chrome.storage.session.set({['tab:' + id]: true})", reactive_id
+        )
+        await popup_wait(
+            popup,
+            "document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-discard').hidden",
+            timeout=4,
+        )
+        await worker.evaluate(
+            "async id => chrome.storage.session.remove('tab:' + id)", reactive_id
+        )
+        await popup_wait(
+            popup,
+            "!document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-status').textContent.includes('Idle tabs to discard: 1.')",
+            timeout=4,
+        )
+        await worker.evaluate("chrome.storage.session.set({'host:umb.test': true})")
+        await popup_wait(
+            popup,
+            "document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-discard').hidden",
+            timeout=4,
+        )
+        await worker.evaluate("chrome.storage.session.remove('host:umb.test')")
+        await popup_wait(
+            popup,
+            "!document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-status').textContent.includes('Idle tabs to discard: 1.')",
+            timeout=4,
+        )
+        await worker.evaluate("async id => chrome.tabs.remove(id)", reactive_id)
+        await popup_wait(
+            popup,
+            "document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-discard').hidden",
+            timeout=4,
+        )
+        await close_popup(popup)
+        print("P19: opening, exceptions and closing candidates update while open", flush=True)
 
         vault_id, _ = await open_tab(BASE + "vault")
         await wait_complete(vault_id)
@@ -413,6 +623,18 @@ async def run(root, pw):
             "async id => chrome.tabs.update(id, {active:true})", active_id
         )
         await asyncio.sleep(2.3)
+
+        async def unlock_vault():
+            return await options.evaluate(
+                """password => new Promise(resolve => {
+                const port = chrome.runtime.connect({name: 'vault'});
+                port.onMessage.addListener(result => { port.disconnect(); resolve(result); });
+                port.onDisconnect.addListener(() => resolve({error: true}));
+                port.postMessage({action: 'unlock', password});
+            })""",
+                "fictional session passphrase",
+            )
+
         popup = await open_popup()
         await asyncio.sleep(0.8)
         assert await evaluate(
@@ -421,19 +643,31 @@ async def run(root, pw):
             "document.querySelector('#cleanup-discard').hidden && "
             "document.querySelector('#cleanup-status').textContent === ''",
         )
-        await close_popup(popup)
         assert not (await get_tab(vault_id))["discarded"]
-        await options.bring_to_front()
-        await options.locator("#vault-password").fill("fictional session passphrase")
-        await options.locator("#vault-unlock").click()
-        await options.locator("#vault-lock").wait_for(timeout=10000)
-        await worker.evaluate(
-            "async id => chrome.tabs.update(id, {active:true})", active_id
-        )
-        popup = await open_popup()
+        assert (await unlock_vault()).get("done"), "unlock failed"
         await popup_wait(
             popup,
-            "document.querySelector('#cleanup-status').textContent.includes('Idle tabs you can discard now: 1.')"
+            "!document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-status').textContent.includes('Idle tabs to discard: 1.') && "
+            "!!document.querySelector('#vault-lock')",
+            timeout=8,
+        )
+        assert not (await get_tab(vault_id))["discarded"]
+        await evaluate(popup, "document.querySelector('#vault-lock').click()")
+        await popup_wait(
+            popup,
+            "document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-discard').hidden && "
+            "document.querySelector('#cleanup-status').textContent === ''",
+            timeout=8,
+        )
+        assert not (await get_tab(vault_id))["discarded"]
+        assert (await unlock_vault()).get("done"), "second unlock failed"
+        await popup_wait(
+            popup,
+            "!document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-status').textContent.includes('Idle tabs to discard: 1.')",
+            timeout=8,
         )
         await evaluate(popup, "document.querySelector('#cleanup-discard').click()")
         await popup_wait(
@@ -444,7 +678,7 @@ async def run(root, pw):
         await close_popup(popup)
         assert await is_discarded(BASE + "vault")
         await options.close()
-        print("P19: locked vault hides and discards nothing; unlocked works", flush=True)
+        print("P19: live lock/unlock hides and restores suggestion; unlocked discard works", flush=True)
 
         sweep_ids = []
         for index in range(1, 4):
@@ -497,6 +731,7 @@ async def run(root, pw):
         }""")
         print("P19: automatic copy and concurrent alarm/manual sweep safe", flush=True)
 
+        await worker.evaluate("chrome.storage.session.remove('captureFailed')")
         lang_id, _ = await open_tab(BASE + "language")
         await wait_complete(lang_id)
         await worker.evaluate(
@@ -528,6 +763,12 @@ async def run(root, pw):
                 const button = document.querySelector('#cleanup-discard');
                 const rect = button.getBoundingClientRect();
                 const status = document.querySelector('#cleanup-status');
+                const cleanup = document.querySelector('#cleanup');
+                const cleanupHeight = cleanup.getBoundingClientRect().height;
+                const wasHidden = cleanup.hidden;
+                cleanup.hidden = true;
+                const baselineHeight = document.documentElement.scrollHeight;
+                cleanup.hidden = wasHidden;
                 return {
                     lang: document.documentElement.lang,
                     status: status.textContent,
@@ -535,6 +776,8 @@ async def run(root, pw):
                     innerWidth, innerHeight,
                     scrollWidth: document.documentElement.scrollWidth,
                     scrollHeight: document.documentElement.scrollHeight,
+                    baselineHeight,
+                    cleanupHeight,
                     statusHeight: status.getBoundingClientRect().height,
                     top: rect.top, bottom: rect.bottom,
                     left: rect.left, right: rect.right,
@@ -544,13 +787,15 @@ async def run(root, pw):
             )
             assert metrics["lang"] == code, metrics
             assert metrics["scrollWidth"] <= metrics["innerWidth"] + 1, metrics
+            assert metrics["cleanupHeight"] <= 130, metrics
             assert metrics["visible"], metrics
             assert 0 <= metrics["top"] and metrics["bottom"] <= metrics["innerHeight"], metrics
             assert 0 <= metrics["left"] and metrics["right"] <= metrics["innerWidth"], metrics
             statuses.add(metrics["status"])
             buttons.add(metrics["button"])
             heights.append((
-                code, metrics["scrollHeight"], round(metrics["statusHeight"], 1),
+                code, metrics["scrollHeight"], metrics["baselineHeight"],
+                round(metrics["cleanupHeight"], 1), round(metrics["statusHeight"], 1),
                 round(metrics["bottom"], 1),
             ))
             await popup_page.set_viewport_size({"width": 320, "height": 510})
@@ -584,12 +829,108 @@ async def run(root, pw):
             for message in console_messages
         ), console_messages
         await popup_page.close()
+        await worker.evaluate("async id => chrome.tabs.remove(id)", lang_id)
         print(
-            "P19: popup (code, scrollHeight, statusHeight, buttonBottom) at 350px",
+            "P19: popup (code, height, baseline, cleanup, status, buttonBottom) at 350px",
             heights,
             flush=True,
         )
         print("P19: six languages, 350/320 layout, keyboard and no console data", flush=True)
+
+        private_page = await ctx.new_page()
+        await private_page.add_init_script(
+            """(() => {
+            window.__connectNames = [];
+            const connect = chrome.runtime.connect.bind(chrome.runtime);
+            chrome.runtime.connect = (...args) => {
+                window.__connectNames.push(args[0]?.name);
+                return connect(...args);
+            };
+            try {
+                Object.defineProperty(chrome.extension, 'inIncognitoContext',
+                    {get: () => true, configurable: true});
+            } catch {}
+            chrome.windows.getCurrent = async () => ({incognito: true});
+        })()"""
+        )
+        await private_page.goto(base + "popup.html")
+        await asyncio.sleep(0.6)
+        assert await private_page.evaluate(
+            "document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-discard').hidden && "
+            "document.querySelector('#cleanup-status').textContent === '' && "
+            "!window.__connectNames.includes('recommendations')"
+        ), await private_page.evaluate("window.__connectNames")
+        await private_page.close()
+        await worker.evaluate(
+            "async id => chrome.tabs.update(id, {active:true})", active_id
+        )
+        await worker.evaluate("async id => chrome.tabs.remove(id)", audible_id)
+        print("P19: private popup does not connect cleanup or render suggestion", flush=True)
+
+        retry_id, _ = await open_tab(BASE + "retry")
+        await wait_complete(retry_id)
+        await worker.evaluate(
+            "async id => chrome.tabs.update(id, {active:true})", active_id
+        )
+        await asyncio.sleep(2.3)
+        popup = await open_popup()
+        await popup_wait(
+            popup,
+            "!document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-status').textContent.includes('Idle tabs to discard: 1.')",
+        )
+        sw = await ctx.new_cdp_session(active_page)
+        versions = {}
+        sw.on(
+            "ServiceWorker.workerVersionUpdated",
+            lambda event: versions.update({
+                version["versionId"]: version["runningStatus"]
+                for version in event["versions"]
+                if version["scriptURL"] == base + "worker.js"
+            }),
+        )
+        await sw.send("ServiceWorker.enable")
+        async with asyncio.timeout(5):
+            while "running" not in versions.values():
+                await asyncio.sleep(0.05)
+        await sw.send("ServiceWorker.stopWorker", {
+            "versionId": next(key for key, value in versions.items() if value == "running")
+        })
+        await asyncio.sleep(0.4)
+        assert await evaluate(popup, "!document.querySelector('#cleanup').hidden")
+        await evaluate(popup, "document.querySelector('#cleanup-discard').click()")
+        await popup_wait(
+            popup,
+            "document.querySelector('#notice').textContent === "
+            "'Could not discard idle tabs. Try again.' && "
+            "!document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-status').textContent.includes('Idle tabs to discard: 1.')",
+            timeout=10,
+        )
+        async def live_worker():
+            for candidate in reversed(ctx.service_workers):
+                if candidate.url != base + "worker.js":
+                    continue
+                try:
+                    await candidate.evaluate("1 + 1")
+                    return candidate
+                except Exception:
+                    pass
+            return await ctx.wait_for_event("serviceworker", timeout=8000)
+
+        worker = await live_worker()
+        assert not (await get_tab(retry_id))["discarded"]
+        await evaluate(popup, "document.querySelector('#cleanup-discard').click()")
+        await popup_wait(
+            popup,
+            "document.querySelector('#notice').textContent.includes('Discarded tabs: 1.') && "
+            "document.querySelector('#cleanup').hidden",
+            timeout=8,
+        )
+        await close_popup(popup)
+        assert await is_discarded(BASE + "retry")
+        print("P19: worker restart refuses stale discard and re-inspects", flush=True)
     finally:
         loading_release.set()
         if loading_task:

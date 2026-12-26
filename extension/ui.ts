@@ -242,15 +242,20 @@ function cleanupPanel() {
   actionButton.textContent = t("tabs.cleanup.button");
   let port: chrome.runtime.Port | undefined;
   let busy = false;
+  let refreshing = false;
+  let pendingInspect = false;
+  let disposed = false;
+  let generation = 0;
+  let refreshTimer: number | undefined;
   let waiting: { action: "inspect" | "discard"; resolve: (value: CleanupReply) => void;
     reject: (error: Error) => void; timer: number } | undefined;
 
   function dropped() {
-    if (!waiting) { port = undefined; return; }
+    port = undefined;
+    if (!waiting) return;
     const pending = waiting;
     clearTimeout(pending.timer);
     waiting = undefined;
-    port = undefined;
     pending.reject(Error("Disconnected"));
   }
 
@@ -340,30 +345,142 @@ function cleanupPanel() {
     if (state.count <= 0) { hide(); return; }
     root.hidden = false;
     actionButton.hidden = false;
-    actionButton.disabled = busy;
+    actionButton.disabled = busy || refreshing;
     line.textContent = t(state.automatic ? "tabs.cleanup.auto" : "tabs.cleanup.manual", {
       count: state.count, duration: duration(state.seconds)
     });
   }
 
-  void request("inspect").then(show, hide);
+  function scheduleRefresh() {
+    if (disposed || refreshTimer !== undefined) return;
+    refreshTimer = window.setTimeout(() => {
+      refreshTimer = undefined;
+      void refresh();
+    }, 150);
+  }
+
+  async function refresh() {
+    if (disposed) return;
+    if (busy || refreshing) { pendingInspect = true; return; }
+    refreshing = true;
+    if (!root.hidden) actionButton.disabled = true;
+    try {
+      do {
+        pendingInspect = false;
+        const current = ++generation;
+        try {
+          const state = await request("inspect");
+          if (disposed || current !== generation) continue;
+          if (!busy) show(state);
+        } catch {
+          if (disposed || current !== generation) continue;
+          if (!busy) hide();
+          pendingInspect = false;
+          break;
+        }
+      } while (pendingInspect && !disposed && !busy);
+    } finally {
+      refreshing = false;
+      if (!disposed) {
+        if (pendingInspect && !busy) {
+          pendingInspect = false;
+          scheduleRefresh();
+        }
+        if (!root.hidden) actionButton.disabled = busy;
+      }
+    }
+  }
+
+  function isPrivateContext() {
+    // Action popup senders omit window context; hide suggestions in private windows here.
+    if (chrome.extension.inIncognitoContext) return Promise.resolve(true);
+    return chrome.windows.getCurrent().then(window => window.incognito === true, () => true);
+  }
+
+  const localChanged = (changes: Record<string, chrome.storage.StorageChange>) => {
+    if (Object.hasOwn(changes, "automatic") || Object.hasOwn(changes, "seconds")) scheduleRefresh();
+  };
+  const sessionChanged = (changes: Record<string, chrome.storage.StorageChange>) => {
+    if (Object.keys(changes).some(key =>
+      key === "vaultRoot" || key.startsWith("tab:") || key.startsWith("host:"))) scheduleRefresh();
+  };
+  const tabChanged = () => scheduleRefresh();
+  const tabUpdated = (_id: number, change: chrome.tabs.OnUpdatedInfo) => {
+    if (change.url !== undefined || change.status !== undefined || change.audible !== undefined ||
+        change.pinned !== undefined || change.discarded !== undefined || change.frozen !== undefined ||
+        change.autoDiscardable !== undefined) scheduleRefresh();
+  };
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    generation++;
+    if (refreshTimer !== undefined) {
+      clearTimeout(refreshTimer);
+      refreshTimer = undefined;
+    }
+    chrome.storage.local.onChanged.removeListener(localChanged);
+    chrome.storage.session.onChanged.removeListener(sessionChanged);
+    chrome.tabs.onCreated.removeListener(tabChanged);
+    chrome.tabs.onRemoved.removeListener(tabChanged);
+    chrome.tabs.onUpdated.removeListener(tabUpdated);
+    chrome.tabs.onActivated.removeListener(tabChanged);
+    chrome.tabs.onReplaced.removeListener(tabChanged);
+    if (waiting) {
+      clearTimeout(waiting.timer);
+      const reject = waiting.reject;
+      waiting = undefined;
+      reject(Error("Closed"));
+    }
+    port?.disconnect();
+    port = undefined;
+  }
+
+  async function start() {
+    if (await isPrivateContext()) {
+      if (!disposed) hide();
+      return;
+    }
+    if (disposed) return;
+    chrome.storage.local.onChanged.addListener(localChanged);
+    chrome.storage.session.onChanged.addListener(sessionChanged);
+    chrome.tabs.onCreated.addListener(tabChanged);
+    chrome.tabs.onRemoved.addListener(tabChanged);
+    chrome.tabs.onUpdated.addListener(tabUpdated);
+    chrome.tabs.onActivated.addListener(tabChanged);
+    chrome.tabs.onReplaced.addListener(tabChanged);
+    await refresh();
+  }
+
+  window.addEventListener("pagehide", dispose, { once: true });
+  void start().catch(hide);
+
   actionButton.onclick = async () => {
-    if (busy) return;
+    if (busy || refreshing || disposed) return;
     busy = true;
     actionButton.disabled = true;
     noticeLine.textContent = "";
+    generation++;
     try {
       const state = await request("discard");
+      if (disposed) return;
       noticeLine.textContent = state.skipped > 0
         ? t("tabs.cleanup.partial", { count: state.discarded, skipped: state.skipped })
         : t("tabs.cleanup.done", { count: state.discarded });
       show(state);
     } catch {
+      if (disposed) return;
       noticeLine.textContent = t("tabs.cleanup.error");
-      void request("inspect").then(show, hide);
+      pendingInspect = true;
     } finally {
       busy = false;
-      if (!root.hidden) actionButton.disabled = false;
+      if (!disposed) {
+        if (pendingInspect && !refreshing) {
+          pendingInspect = false;
+          void refresh();
+        }
+        if (!root.hidden) actionButton.disabled = refreshing;
+      }
     }
   };
 }

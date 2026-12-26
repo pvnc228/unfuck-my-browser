@@ -83,6 +83,8 @@ li { margin-block: 8px; }
 ul, ol { padding-left: 20px; }
 .popup { width: 350px; max-width: 100%; }
 .popup section, footer { padding: 12px 18px; }
+#cleanup-status { margin: 4px 0 0; font-size: 13px; line-height: 1.35; }
+#cleanup-discard { margin: 2px 0 0; padding: 5px 18px; }
 .popup #tabs { padding-bottom: 0; }
 #exceptions {
   border: 0; background: var(--raised); position: relative; margin: 6px -18px 0; padding: 0 18px 8px;

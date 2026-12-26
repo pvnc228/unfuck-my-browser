@@ -12,7 +12,10 @@ export function startRecommendations(canDiscard = async () => true) {
   chrome.runtime.onConnect.addListener(port => {
     if (port.name !== "recommendations") return;
     const sender = port.sender;
-    // A real extension popup sender omits frameId; a tab sender must report frame 0.
+    // Popup ports only carry id/url/origin; tab senders must report top-level frame 0.
+    // Chrome does not expose an action popup's window to MessageSender, so incognito
+    // popups are rejected by popup.html checking chrome.extension.inIncognitoContext and
+    // chrome.windows.getCurrent(), while incognito tabs are filtered by address().
     const frameId = sender?.tab ? sender.frameId : sender?.frameId ?? 0;
     if (sender?.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL("popup.html") ||
         frameId !== 0 || sender.tab?.incognito) {
@@ -37,6 +40,10 @@ export function startRecommendations(canDiscard = async () => true) {
             snapshot = result.snapshot;
             reply(result.state);
           } else {
+            if (!snapshot) {
+              reply({ error: true });
+              return;
+            }
             const result = await discardSnapshot(canDiscard, snapshot);
             snapshot = result.snapshot;
             reply(result.state);

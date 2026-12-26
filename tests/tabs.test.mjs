@@ -170,17 +170,21 @@ test("manual inspect omits unknown, malformed and slow probe replies", async () 
   const f = fixture(Array.from({ length: 20 }, () => ({})));
   f.api.sendMessage = () => new Promise(() => {});
   const started = Date.now();
-  const state = await inspect();
+  const inspected = await inspectSnapshot();
   const elapsed = Date.now() - started;
-  assert.equal(state.count, 0);
+  assert.equal(inspected.state.count, 0);
+  assert.equal(inspected.snapshot.size, 0);
   assert.ok(elapsed >= 900 && elapsed < 3000, String(elapsed));
+  const result = await discardSnapshot(async () => true, inspected.snapshot);
+  assert.deepEqual(result.state, { discarded: 0, skipped: 0, count: 0, automatic: true, seconds: 60 });
   assert.deepEqual(f.calls, []);
 });
 
 test("manual discard works with automatic off without changing preferences or alarms", async () => {
   const f = fixture([{}], { automatic: false });
   assert.deepEqual(await inspect(), { count: 1, automatic: false, seconds: 60 });
-  const result = await discard();
+  const inspected = await inspectSnapshot();
+  const result = await discard(undefined, inspected.snapshot);
   assert.deepEqual(result, { discarded: 1, skipped: 0, count: 0, automatic: false, seconds: 60 });
   assert.deepEqual(Object.keys(result).sort(), ["automatic", "count", "discarded", "seconds", "skipped"]);
   assert.deepEqual(f.calls, [1]);
@@ -188,6 +192,45 @@ test("manual discard works with automatic off without changing preferences or al
   assert.deepEqual(f.writes, []);
   assert.deepEqual(f.alarms, []);
   assert.equal(f.list[0].discarded, true);
+});
+
+test("manual discard only acts on the inspected snapshot and rebuilds remaining state", async () => {
+  const f = fixture([{}]);
+  const inspected = await inspectSnapshot();
+  assert.equal(inspected.state.count, 1);
+  f.list.push({ ...f.list[0], id: 2, discarded: false });
+  const result = await discardSnapshot(async () => true, inspected.snapshot);
+  assert.deepEqual(result.state, { discarded: 1, skipped: 0, count: 1, automatic: true, seconds: 60 });
+  assert.deepEqual(f.calls, [1]);
+  assert.equal(f.list[0].discarded, true);
+  assert.equal(f.list[1].discarded, false);
+  assert.equal(result.snapshot.size, 1);
+  assert.equal(result.snapshot.has(2), true);
+});
+
+test("discarding without an inspected snapshot refuses and re-inspection reports live state", async () => {
+  const f = fixture([{}]);
+  const result = await discard();
+  assert.deepEqual(result, { discarded: 0, skipped: 0, count: 0, automatic: true, seconds: 60 });
+  assert.deepEqual(f.calls, []);
+  assert.equal(f.list[0].discarded, false);
+  const inspected = await inspectSnapshot();
+  assert.equal(inspected.state.count, 1);
+  assert.equal(inspected.snapshot.size, 1);
+});
+
+test("remaining count drops a tab that disappears during a failed discard", async () => {
+  const f = fixture([{}]);
+  const inspected = await inspectSnapshot();
+  f.api.discard = async id => {
+    f.calls.push(id);
+    f.list.splice(0, 1);
+    throw Error("closed");
+  };
+  const result = await discardSnapshot(async () => true, inspected.snapshot);
+  assert.deepEqual(result.state, { discarded: 0, skipped: 1, count: 0, automatic: true, seconds: 60 });
+  assert.deepEqual(f.calls, [1]);
+  assert.equal(result.snapshot.size, 0);
 });
 
 test("stale or failed candidates leave zero discards and report skipped", async () => {
@@ -199,7 +242,7 @@ test("stale or failed candidates leave zero discards and report skipped", async 
     async f => { f.api.sendMessage = async () => { f.values.seconds = 61; return 60000; }; },
     async f => { f.api.sendMessage = async () => { f.list[0].active = true; return 85000; }; },
     async f => { f.api.sendMessage = async () => { f.list.splice(0, 1); return 85000; }; },
-    async f => { f.api.sendMessage = async () => { f.list[0].url = "https://other.test/"; return 85000; }; },
+    async f => { f.api.sendMessage = async () => { f.list[0].url = "chrome://settings/"; return 85000; }; },
     async f => { f.api.sendMessage = async () => { f.list[0].lastAccessed = Date.now(); return 85000; }; },
     async f => { f.list[0].discarded = true; },
     async f => { f.list.splice(0, 1); }
@@ -231,6 +274,7 @@ test("stale or failed candidates leave zero discards and report skipped", async 
 
 test("refused or unconfirmed discards are skipped, not reported confirmed", async () => {
   const f = fixture([{}, {}]);
+  const inspected = await inspectSnapshot();
   f.api.discard = async id => {
     f.calls.push(id);
     if (id === 1) throw new Error("refused");
@@ -238,7 +282,7 @@ test("refused or unconfirmed discards are skipped, not reported confirmed", asyn
     tab.discarded = true;
     return { ...tab };
   };
-  const state = await discard();
+  const state = await discard(undefined, inspected.snapshot);
   assert.equal(state.discarded, 1);
   assert.equal(state.skipped, 1);
   assert.equal(state.count, 1);
@@ -246,11 +290,12 @@ test("refused or unconfirmed discards are skipped, not reported confirmed", asyn
   assert.deepEqual(f.list.map(tab => tab.discarded), [false, true]);
 
   const unconfirmed = fixture();
+  const inspectedUnconfirmed = await inspectSnapshot();
   unconfirmed.api.discard = async id => { unconfirmed.calls.push(id); return { id }; };
   const warn = console.warn;
   console.warn = () => {};
   try {
-    const result = await discard();
+    const result = await discard(undefined, inspectedUnconfirmed.snapshot);
     assert.equal(result.discarded, 0);
     assert.equal(result.skipped, 1);
     assert.equal(result.count, 1);
@@ -262,15 +307,14 @@ test("refused or unconfirmed discards are skipped, not reported confirmed", asyn
 
 test("discard confirmation follows a replaced tab id", async () => {
   const f = fixture();
+  const inspected = await inspectSnapshot();
   f.api.discard = async id => {
     f.calls.push(id);
-    f.api.get = async tabId => {
-      if (tabId === id) throw Error("No tab");
-      return { ...f.list[0], id: tabId, discarded: true };
-    };
-    return { id: id + 1000, discarded: true };
+    const replacement = { ...f.list[0], id: id + 1000, discarded: true };
+    f.list[0] = replacement;
+    return replacement;
   };
-  const result = await discard();
+  const result = await discard(undefined, inspected.snapshot);
   assert.deepEqual(result, { discarded: 1, skipped: 0, count: 0, automatic: true, seconds: 60 });
   assert.deepEqual(f.calls, [1]);
 });
@@ -286,10 +330,13 @@ test("overlapping alarm and manual requests serialize without duplicate discards
     assert.equal(f.list[0].discarded, true);
   }
   const f = fixture();
-  const [first, second] = await Promise.all([discard(), discard()]);
+  const inspected = await inspectSnapshot();
+  const [first, second] = await Promise.all([
+    discard(undefined, inspected.snapshot), discard(undefined, inspected.snapshot)
+  ]);
   assert.deepEqual(f.calls, [1]);
   assert.equal(first.discarded + second.discarded, 1);
-  assert.equal(first.skipped + second.skipped, 0);
+  assert.equal(first.skipped + second.skipped, 1);
 });
 
 test("recommendations port validates sender and messages and posts aggregates only", async () => {
@@ -316,13 +363,13 @@ test("recommendations port validates sender and messages and posts aggregates on
       get disconnected() { return disconnected; }
     };
   }
-  const valid = { id: "extid", url: "chrome-extension://extid/popup.html", frameId: 0 };
+  const valid = { id: "extid", url: "chrome-extension://extid/popup.html" };
   for (const sender of [
     { ...valid, url: "chrome-extension://extid/options.html" },
     { ...valid, frameId: 1 },
     { ...valid, tab: { incognito: false }, frameId: undefined },
     { ...valid, id: "other" },
-    { ...valid, tab: { incognito: true } }
+    { ...valid, tab: { incognito: true }, frameId: 0 }
   ]) {
     const rejected = port(sender);
     onConnect(rejected);
@@ -344,6 +391,9 @@ test("recommendations port validates sender and messages and posts aggregates on
     return accepted.messages[count];
   }
   let count = accepted.messages.length;
+  accepted.send({ action: "discard" });
+  assert.deepEqual(await next(count++), { error: true });
+  assert.deepEqual(f.calls, []);
   accepted.send({ action: "inspect" });
   assert.deepEqual(await next(count++), { count: 1, automatic: true, seconds: 60 });
   assert.deepEqual(f.calls, []);

@@ -108,66 +108,69 @@ async function inspectNow(canDiscard: () => Promise<boolean>) {
 
 async function discardNow(canDiscard: () => Promise<boolean>, previous?: IdleSnapshot) {
   const initial = await settings();
+  if (!previous || previous.size === 0) {
+    return {
+      state: {
+        discarded: 0, skipped: 0, count: 0,
+        automatic: initial.automatic, seconds: initial.seconds
+      } satisfies DiscardState,
+      snapshot: new Map()
+    };
+  }
   let available = true;
   try { available = await canDiscard(); } catch { available = false; }
-  const remaining: IdleSnapshot = new Map();
   let discarded = 0;
   let skipped = 0;
   if (!available) {
-    skipped = previous?.size ?? 0;
+    skipped = previous.size;
   } else {
     await init();
     const deadline = Date.now() + scanBudget;
     const live = await chrome.tabs.query({});
     const current = new Map<number, chrome.tabs.Tab>();
     for (const tab of live) if (tab.id !== undefined) current.set(tab.id, tab);
-    const work: Array<{ tab: chrome.tabs.Tab; current?: chrome.tabs.Tab; seen: boolean }> = [];
-    const known = new Set<number>();
-    for (const [id, tab] of previous ?? []) {
-      known.add(id);
-      work.push({ tab, current: current.get(id), seen: true });
-    }
-    for (const tab of live) {
-      if (tab.id !== undefined && known.has(tab.id)) continue;
-      work.push({ tab, current: tab, seen: false });
-    }
-    await bounded(work, async item => {
+    // A click only acts on the candidates that were shown in the snapshot.
+    await bounded(Array.from(previous.entries()), async ([id, tab]) => {
       try {
-        if (item.seen && (!item.current || vetoes(item.current) || item.current.url !== item.tab.url ||
-            item.current.lastAccessed !== item.tab.lastAccessed)) {
+        const fresh = current.get(id);
+        if (!fresh || vetoes(fresh) || fresh.url !== tab.url || fresh.lastAccessed !== tab.lastAccessed) {
           skipped++;
           return;
         }
         if (Date.now() >= deadline) {
-          if (item.seen) skipped++;
+          skipped++;
           return;
         }
-        const result = await assess(item.tab, initial.seconds, canDiscard, false, deadline);
+        const result = await assess(tab, initial.seconds, canDiscard, false, deadline);
         if (result.status !== "eligible") {
-          if (item.seen) skipped++;
+          skipped++;
           return;
         }
         let confirmed = false;
-        try { confirmed = await tryDiscard(item.tab.id!); } catch { confirmed = false; }
+        try { confirmed = await tryDiscard(id); } catch { confirmed = false; }
         if (confirmed) discarded++;
-        else {
-          skipped++;
-          remaining.set(item.tab.id!, result.fresh);
-        }
+        else skipped++;
       } catch {
-        if (item.seen) skipped++;
+        skipped++;
       }
     });
-    try { available = await canDiscard(); } catch { available = false; }
-    if (!available) remaining.clear();
   }
-  const current = await settings().catch(() => initial);
+  let remaining;
+  try {
+    // Rebuild remaining state from live tabs instead of retaining stale snapshot entries.
+    remaining = await inspectNow(canDiscard);
+  } catch {
+    remaining = {
+      state: { count: 0, automatic: initial.automatic, seconds: initial.seconds } satisfies IdleState,
+      snapshot: new Map()
+    };
+  }
   return {
     state: {
-      discarded, skipped, count: remaining.size,
-      automatic: current.automatic, seconds: current.seconds
+      discarded, skipped, count: remaining.state.count,
+      automatic: remaining.state.automatic, seconds: remaining.state.seconds
     } satisfies DiscardState,
-    snapshot: remaining
+    snapshot: remaining.snapshot
   };
 }
 
