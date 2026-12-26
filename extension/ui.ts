@@ -113,6 +113,20 @@ async function initialize() {
       failed();
       readMode().catch(failed);
     });
+    const candidates = document.querySelector<HTMLInputElement>("#candidates")!;
+    const readCandidates = async () => {
+      const values = await chrome.storage.local.get({ candidates: false });
+      candidates.checked = values.candidates === true;
+      candidates.disabled = false;
+    };
+    await readCandidates();
+    chrome.storage.local.onChanged.addListener(changes => {
+      if (changes.candidates) readCandidates().catch(failed);
+    });
+    candidates.onchange = () => savePreferences({ candidates: candidates.checked }).catch(() => {
+      candidates.checked = !candidates.checked;
+      failed();
+    });
     const duration = input("duration");
     const unit = document.querySelector<HTMLSelectElement>("#unit")!;
     unit.value = seconds % 60 ? "1" : "60";

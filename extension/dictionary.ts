@@ -23,6 +23,15 @@ export function rank(lex: Lexicon, word: string) {
   return { replacement: lex.suggest(word), manual: true };
 }
 
+export function candidates(lex: Lexicon, word: string, baselineTop?: string) {
+  if (typeof word !== "string" || (baselineTop !== undefined && typeof baselineTop !== "string")) return [];
+  const input = word.trim();
+  if (!input) return [];
+  const values = lex.candidates(input, (baselineTop ?? "").trim());
+  if (!Array.isArray(values)) return [];
+  return [...new Set(values.filter((value): value is string => typeof value === "string" && value.length > 0))].slice(0, 5);
+}
+
 type Entry = {
   word: string; seen: number; reversals: number; score: number; accepted: boolean;
 };

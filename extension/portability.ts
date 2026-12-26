@@ -1,7 +1,7 @@
 import { defaults } from "./settings.js";
 import { languages, dictionaries, dictionaryDefaults } from "./languages.js";
 
-export const portable = { ...defaults, mode: "tab", language: "auto", dictionaries: dictionaryDefaults };
+export const portable = { ...defaults, mode: "tab", language: "auto", dictionaries: dictionaryDefaults, candidates: false };
 export type Preferences = typeof portable;
 export type Field = keyof Preferences;
 export const fields = Object.keys(portable) as Field[];
@@ -15,8 +15,11 @@ function valid(key: Field, value: unknown) {
     case "mode": return typeof value === "string" && ["off", "auto", "tab"].includes(value);
     case "language": return typeof value === "string" && (value === "auto" || languages.includes(value));
     case "dictionaries": return dictionaries(value).length > 0;
+    case "candidates": return typeof value === "boolean";
   }
 }
+
+const legacyFields = fields.filter(key => key !== "candidates");
 
 function validate(data: unknown): Preferences {
   if (!data || typeof data !== "object" || Object.keys(data).length !== fields.length ||
@@ -25,19 +28,29 @@ function validate(data: unknown): Preferences {
   return data as Preferences;
 }
 
+function legacy(data: unknown): Preferences {
+  if (!data || typeof data !== "object" || Object.keys(data).length !== legacyFields.length ||
+      !legacyFields.every(k => Object.hasOwn(data, k) && valid(k, (data as Preferences)[k])))
+    throw Error("Invalid preferences");
+  return { ...(data as Omit<Preferences, "candidates">), candidates: false };
+}
+
 export async function local() {
   return validate(await chrome.storage.local.get(portable));
 }
 
 export function encode(values: Preferences) {
-  return JSON.stringify({ version: 1, settings: validate(values) }, null, 2);
+  return JSON.stringify({ version: 2, settings: validate(values) }, null, 2);
 }
 
 export function decode(text: string) {
   if (new TextEncoder().encode(text).length > maxBytes) throw Error("Too large");
   const file = JSON.parse(text);
-  if (file?.version !== 1 || Object.keys(file).length !== 2) throw Error("Unsupported file");
-  return validate(file.settings);
+  if (!file || typeof file !== "object" || Array.isArray(file) || Object.keys(file).length !== 2)
+    throw Error("Unsupported file");
+  if (file.version === 2) return validate(file.settings);
+  if (file.version === 1) return legacy(file.settings);
+  throw Error("Unsupported file");
 }
 
 export async function synced(): Promise<Partial<Preferences>> {

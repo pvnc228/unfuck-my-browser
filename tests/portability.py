@@ -21,6 +21,8 @@ async def run(root, pw):
         assert await page.locator("#warnings").is_checked()
         assert await page.locator("#automatic").is_checked()
         assert await page.locator("#typing").input_value() == "tab"
+        assert not await page.locator("#candidates").is_checked()
+        await page.locator("#candidates").wait_for()
         assert await page.locator("#preferences fieldset :checked").count() == 6
         await page.locator("#dismiss").press("Enter")
         await page.wait_for_function(
@@ -95,7 +97,7 @@ async def run(root, pw):
         async with page.expect_download() as downloaded:
             await page.click("#export")
         data = json.loads((await (await downloaded.value).path()).read_text())
-        assert set(data) == {"version", "settings"} and data["version"] == 1
+        assert set(data) == {"version", "settings"} and data["version"] == 2
         assert set(data["settings"]) == {
             "automatic",
             "warnings",
@@ -103,9 +105,15 @@ async def run(root, pw):
             "mode",
             "dictionaries",
             "language",
+            "candidates",
         }
+        assert data["settings"]["candidates"] is False
         assert "fictional-marker" not in str(data)
         data["settings"]["seconds"] = 42
+        legacy = {
+            "version": 1,
+            "settings": {key: value for key, value in data["settings"].items() if key != "candidates"},
+        }
 
         async def upload(obj):
             await page.set_input_files(
@@ -117,24 +125,31 @@ async def run(root, pw):
                 },
             )
 
-        await upload({**data, "version": 2})
+        await upload({**data, "version": 3})
         await expect(page.locator("#transfer [role=status]")).not_to_be_empty()
         assert await page.evaluate("chrome.storage.local.get('seconds')") == {}
-        await upload(data)
+        await upload({**data, "settings": data["settings"], "version": 1})
+        await expect(page.locator("#transfer [role=status]")).not_to_be_empty()
+        assert await page.evaluate("chrome.storage.local.get('seconds')") == {}
+        await upload(legacy)
         await page.check("#transfer input[value=seconds]")
         async with page.expect_navigation():
             await page.click("#transfer div button")
         await page.click("#transfer summary")
         assert await page.input_value("#duration") == "42"
+        assert not await page.locator("#candidates").is_checked()
+        await page.check("#candidates")
+        await page.wait_for_function(
+            "async () => (await chrome.storage.local.get('candidates')).candidates === true"
+        )
         await page.click("#push")
         await page.check("#transfer input[value=seconds]")
         await page.click("#transfer div button")
         await page.wait_for_function(
             "async () => (await chrome.storage.sync.get(null))['umb.v1.seconds'] === 42"
         )
-        assert await page.evaluate("chrome.storage.sync.get(null)") == {
-            "umb.v1.seconds": 42
-        }
+        synced = await page.evaluate("chrome.storage.sync.get(null)")
+        assert synced == {"umb.v1.seconds": 42}, synced
         await page.evaluate("chrome.storage.sync.set({'umb.v1.seconds':87})")
         await page.click("#pull")
         await page.check("#transfer input[value=seconds]")
@@ -149,6 +164,19 @@ async def run(root, pw):
         async with page.expect_navigation():
             await page.click("#transfer div button")
         await expect(page.locator("#duration")).to_have_value("88")
+        await page.click("#transfer summary")
+        await page.click("#push")
+        await page.check("#transfer input[value=candidates]")
+        await page.click("#transfer div button")
+        await page.wait_for_function(
+            "async () => (await chrome.storage.sync.get('umb.v1.candidates'))['umb.v1.candidates'] === true"
+        )
+        await page.evaluate("chrome.storage.sync.set({'umb.v1.candidates': false})")
+        await page.click("#pull")
+        await page.check("#transfer input[value=candidates]")
+        async with page.expect_navigation():
+            await page.click("#transfer div button")
+        assert not await page.locator("#candidates").is_checked()
         other = await ctx.new_page()
         await other.goto(page.url)
         await other.locator("#language").wait_for()

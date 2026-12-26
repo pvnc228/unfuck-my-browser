@@ -1,4 +1,4 @@
-import { rank } from "./dictionary.js";
+import { candidates, rank } from "./dictionary.js";
 import { personalize, typingAccess } from "./vault.js";
 import init, { Lexicon } from "./generated/umb_wasm.js";
 import { dictionaries, dictionaryDefaults } from "./languages.js";
@@ -29,6 +29,18 @@ chrome.storage.local.onChanged.addListener(changes => {
   const previous = loading;
   loading = undefined;
   previous?.then(lex => lex.free(), () => {});
+});
+
+let candidatesEnabled = false;
+let candidatesRevision = 0;
+let candidatesReady = chrome.storage.local.get({ candidates: false }).then(values => {
+  if (candidatesRevision === 0) candidatesEnabled = values.candidates === true;
+}, () => {});
+chrome.storage.local.onChanged.addListener(changes => {
+  if (!changes.candidates) return;
+  candidatesRevision++;
+  candidatesEnabled = changes.candidates.newValue === true;
+  candidatesReady = Promise.resolve();
 });
 
 function dictionary() {
@@ -75,13 +87,25 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return true;
   }
   const pending = dictionary();
-  Promise.all([pending, typingAccess()]).then(([lex, access]) => {
+  Promise.all([pending, typingAccess(), candidatesReady]).then(([lex, access]) => {
     if (pending !== loading) return reply(null);
     const ranked = rank(lex, word);
+    const baseline = ranked?.replacement;
+    const list = candidatesEnabled ? candidates(lex, word, baseline) : [];
+    const attach = (result: { replacement?: string; manual?: boolean; proof?: string } | null) =>
+      result && list.length ? { ...result, candidates: list } : result;
+    if (!baseline && list.length) {
+      const replacement = list[0];
+      const respond = (result: { replacement?: string; manual?: boolean; proof?: string } | null) =>
+        reply(result ? attach({ ...result, manual: true }) : null);
+      if (!id) return reply(attach({ replacement, manual: true }));
+      personalize(access, id, word, replacement, undefined, respond);
+      return;
+    }
     if (!ranked) return reply(null);
     const { replacement, manual } = ranked;
-    const respond = (result: { replacement?: string; manual?: boolean } | null) =>
-      reply(result && manual ? { ...result, manual: true } : result);
+    const respond = (result: { replacement?: string; manual?: boolean; proof?: string } | null) =>
+      reply(attach(result && manual ? { ...result, manual: true } : result));
     if (!id) return respond({ replacement });
     personalize(access, id, word, replacement, undefined, respond);
   }).catch(() => reply(null));

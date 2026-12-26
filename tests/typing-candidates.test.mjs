@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { languages, loadFixtures } from "./typing-corpus.mjs";
 import { createEngine, formatText, osa, summary } from "./typing-candidates.mjs";
 
@@ -80,5 +81,68 @@ test("candidate experiment: deterministic frozen recall snapshot and baseline in
     assert.match(text, /hybrid_at_3=/);
   } finally {
     engine.free();
+  }
+});
+
+test("Rust/WASM candidates API matches the frozen P20.1 pre-check snapshot", async () => {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+  const mod = await import(pathToFileURL(resolve(root, "dist/generated/umb_wasm.js")));
+  const { memory } = await mod.default({ module_or_path: readFileSync(resolve(root, "dist/generated/umb_wasm_bg.wasm")) });
+  const lex = new mod.Lexicon();
+  for (const lang of languages) {
+    const read = ext => readFileSync(resolve(root, `dist/${lang}.${ext}`), "utf8");
+    lex.add(read("aff"), read("dic"));
+  }
+  const { rank, candidates } = await import(pathToFileURL(resolve(root, "dist/dictionary.js")));
+  const fixtures = loadFixtures();
+  const keys = ["rows", "known_input", "n", "exact", "accepted", "abstain", "wrong_manual", "wrong_auto",
+    "hybrid_at_1", "hybrid_at_3", "hybrid_at_5"];
+  try {
+    for (const lang of languages) {
+      for (const split of ["tune", "heldout", "all"]) {
+        const stats = Object.fromEntries(keys.map(key => [key, 0]));
+        for (const row of fixtures[lang]) {
+          if (split !== "all" && row.split !== split) continue;
+          stats.rows++;
+          const known = lex.known(row.input);
+          if (known) { stats.known_input++; continue; }
+          if (row.split === "control") continue;
+          stats.n++;
+          const targets = row.gold !== undefined ? [row.gold] : row.accept;
+          const ranked = rank(lex, row.input);
+          const top = ranked?.replacement ?? null;
+          if (top === null) stats.abstain++;
+          else if (targets.includes(top)) stats[row.gold !== undefined ? "exact" : "accepted"]++;
+          else if (ranked.manual) stats.wrong_manual++;
+          else stats.wrong_auto++;
+          const list = candidates(lex, row.input, top ?? "");
+          assert.ok(list.length <= 5);
+          if (targets.includes(list[0])) stats.hybrid_at_1++;
+          if (targets.some(target => list.slice(0, 3).includes(target))) stats.hybrid_at_3++;
+          if (targets.some(target => list.slice(0, 5).includes(target))) stats.hybrid_at_5++;
+        }
+        assert.deepEqual(stats, Object.fromEntries(keys.map(key => [key, frozen[lang][split][key]])),
+          `${lang}/${split} frozen parity`);
+      }
+    }
+    const baseline = rank(lex, "hlelo").replacement;
+    const list = candidates(lex, "hlelo", baseline);
+    assert.equal(list[0], baseline);
+    assert.deepEqual(candidates(lex, "hlelo"), candidates(lex, " hlelo "));
+    assert.deepEqual(candidates(lex, "hello"), []);
+    assert.deepEqual(candidates(lex, ""), []);
+    assert.deepEqual(candidates(lex, 123), []);
+    assert.deepEqual(candidates(lex, "hlelo", 5), []);
+    assert.ok(memory.buffer.byteLength <= 96 * 1024 ** 2, "linear memory budget");
+    const before = memory.buffer.byteLength;
+    for (let i = 0; i < 120; i++) {
+      const lang = languages[i % languages.length];
+      const row = fixtures[lang][i % fixtures[lang].length];
+      const base = rank(lex, row.input)?.replacement ?? "";
+      assert.ok(candidates(lex, row.input, base).length <= 5);
+    }
+    assert.equal(memory.buffer.byteLength, before, "repeated calls do not grow persistent memory");
+  } finally {
+    lex.free();
   }
 });

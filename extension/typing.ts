@@ -11,10 +11,15 @@
     port?: chrome.runtime.Port; timer?: number; preview?: HTMLElement; pages?: HTMLElement; submitted?: boolean; bound?: Bound; controller?: AbortController;
     session?: { prompt(text: string): Promise<string>; destroy(): void } };
   type Inline = { bound: Bound; result: string; tip: HTMLElement };
+  type SuggestionList = {
+    box: HTMLElement; options: string[]; items: HTMLElement[]; host: HTMLElement;
+    saved: { attr: string; value: string | null }[]; live?: HTMLElement; active: number;
+  };
   let mode = "off";
+  let language = "auto";
   let revision = 0;
   let composing = false;
-  let pending: { edit: Edit; replacement: string; tip: HTMLElement } | undefined;
+  let pending: { edit: Edit; replacement: string; tip: HTMLElement; list?: SuggestionList } | undefined;
   let unsupported: HTMLElement | undefined;
   let manual: Manual | undefined;
   let automatic: Auto | undefined;
@@ -46,12 +51,26 @@
     inline?.tip.remove();
     inline = undefined;
   }
+  function clearPending() {
+    const active = pending;
+    pending = undefined;
+    if (!active) return;
+    if (active.list) {
+      for (const { attr, value } of active.list.saved) {
+        if (value === null) active.list.host.removeAttribute(attr);
+        else active.list.host.setAttribute(attr, value);
+      }
+      active.list.box.remove();
+      active.list.live?.remove();
+    } else {
+      active.tip.remove();
+    }
+  }
   function cancel(resetTiming = false) {
     revision++;
     unsupported?.remove();
     unsupported = undefined;
-    pending?.tip.remove();
-    pending = undefined;
+    clearPending();
     removeInline();
     stopAuto();
     stopManual();
@@ -64,15 +83,23 @@
     mode = value === "tab" || value === "auto" ? value : "off";
   }
   let changed = false;
+  let languageChanged = false;
   chrome.storage.local.onChanged.addListener(changes => {
     if (changes.dictionaries) cancel(true);
+    if (changes.candidates) cancel(true);
+    if (changes.language) {
+      languageChanged = true;
+      language = typeof changes.language.newValue === "string" ? changes.language.newValue : "auto";
+      cancel(true);
+    }
     if (changes.mode) {
       changed = true;
       configure(changes.mode.newValue ?? "tab");
     }
   });
-  chrome.storage.local.get({ mode: "tab" }).then(data => {
+  chrome.storage.local.get({ mode: "tab", language: "auto" }).then(data => {
     if (!changed) configure(data.mode);
+    if (!languageChanged && typeof data.language === "string") language = data.language;
   }).catch(() => configure("off"));
 
   const blockedPage = /wallet|metamask|recovery|recover-account|seed[-_ ]?phrase|mnemonic|private[-_ ]?key|кошел|восстановлен|сид[- ]?фраз|banking|checkout|payment|terminal/i;
@@ -547,9 +574,98 @@
     return tip;
   }
 
+  const candidateLabels = {
+    en: "Spelling suggestions", ru: "Варианты исправления", de: "Korrekturvorschläge",
+    fr: "Suggestions de correction", es: "Sugerencias de corrección", it: "Suggerimenti di correzione",
+  } as const;
+  function candidateLabel() {
+    let code = language;
+    if (code === "auto") {
+      const browser = (chrome.i18n.getUILanguage() || "en").toLowerCase().split(/[-_]/)[0];
+      code = browser;
+    }
+    return candidateLabels[code as keyof typeof candidateLabels] ?? candidateLabels.en;
+  }
+  function priorAttribute(list: SuggestionList, attr: string) {
+    return list.saved.find(entry => entry.attr === attr)?.value ?? null;
+  }
+  function setActive(list: SuggestionList, index: number) {
+    list.active = Math.max(0, Math.min(list.options.length - 1, index));
+    for (let i = 0; i < list.items.length; i++) {
+      const item = list.items[i];
+      if (i === list.active) {
+        item.setAttribute("aria-selected", "true");
+        item.style.setProperty("background", "#a3e635", "important");
+        item.style.setProperty("color", "#18181b", "important");
+      } else {
+        item.removeAttribute("aria-selected");
+        item.style.setProperty("background", "transparent", "important");
+        item.style.setProperty("color", "inherit", "important");
+      }
+    }
+    if (priorAttribute(list, "aria-activedescendant") === null) {
+      list.host.setAttribute("aria-activedescendant", list.items[list.active].id);
+    }
+    if (list.live) list.live.textContent = list.options[list.active];
+    if (pending?.list === list) pending.replacement = list.options[list.active];
+  }
+  function positionList(box: HTMLElement, host: HTMLElement) {
+    const rect = host.getBoundingClientRect();
+    const measured = box.getBoundingClientRect();
+    const scale = measured.width / (box.offsetWidth || 1) || 1;
+    const top = rect.bottom + measured.height + 3 <= innerHeight ? rect.bottom + 3 : rect.top - measured.height - 3;
+    box.style.setProperty("left", Math.max(0, Math.min(rect.left, innerWidth - measured.width - 3)) / scale + "px", "important");
+    box.style.setProperty("top", Math.max(0, Math.min(top, innerHeight - measured.height)) / scale + "px", "important");
+  }
+  function suggestList(edit: Edit, options: string[]) {
+    stopAuto();
+    stopManual();
+    clearPending();
+    const host = edit.host;
+    const box = document.createElement("div");
+    box.id = "umb-candidates-" + token();
+    box.setAttribute("role", "listbox");
+    box.setAttribute("aria-label", candidateLabel());
+    box.setAttribute("data-umb-correction", "");
+    box.style.cssText = "all:initial!important;position:fixed!important;pointer-events:none!important;z-index:2147483647!important;left:0!important;top:0!important;display:block!important;box-sizing:border-box!important;width:max-content!important;max-width:min(32rem,95vw)!important;padding:4px 8px!important;background:#18181b!important;color:#fafafa!important;font:14px/20px Segoe UI,sans-serif!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;text-align:left!important";
+    const items = options.map((word, index) => {
+      const item = document.createElement("div");
+      item.id = box.id + "-" + index;
+      item.setAttribute("role", "option");
+      item.textContent = word;
+      item.style.cssText = "all:initial!important;display:block!important;box-sizing:border-box!important;padding:0 4px!important;font:inherit!important;line-height:20px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;color:inherit!important;background:transparent!important";
+      box.append(item);
+      return item;
+    });
+    const attributes = ["role", "aria-expanded", "aria-controls", "aria-activedescendant", "aria-autocomplete"];
+    const saved = attributes.map(attr => ({
+      attr, value: host.hasAttribute(attr) ? host.getAttribute(attr) : null,
+    }));
+    const absent = (attr: string) => saved.find(entry => entry.attr === attr)?.value === null;
+    const hadRole = !absent("role");
+    const conflict = hadRole || attributes.slice(1).some(attr => !absent(attr));
+    if (!hadRole) host.setAttribute("role", "combobox");
+    if (absent("aria-expanded")) host.setAttribute("aria-expanded", "true");
+    if (absent("aria-controls")) host.setAttribute("aria-controls", box.id);
+    if (absent("aria-autocomplete")) host.setAttribute("aria-autocomplete", "list");
+    let live: HTMLElement | undefined;
+    if (conflict) {
+      live = document.createElement("div");
+      live.setAttribute("role", "status");
+      live.style.cssText = "all:initial!important;position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important";
+      document.documentElement.append(live);
+    }
+    document.documentElement.append(box);
+    const list: SuggestionList = { box, options, items, host, saved, live, active: 0 };
+    pending = { edit, replacement: options[0], tip: box, list };
+    setActive(list, 0);
+    positionList(box, host);
+  }
+
   function suggest(edit: Edit, replacement: string) {
     stopAuto();
     stopManual();
+    clearPending();
     const tip = makeTip(edit.host, replacement);
     tip.setAttribute("data-umb-correction", "");
     pending = { edit, replacement, tip };
@@ -657,8 +773,7 @@
     removeInline();
     stopManual();
     stopAuto();
-    pending?.tip.remove();
-    pending = undefined;
+    clearPending();
     select(currentDraft.node, draft.length, draft.length);
     internalInsert = true;
     try {
@@ -717,10 +832,16 @@
     const request = revision;
     try {
       const response = await chrome.runtime.sendMessage({ type: "correct", word, accent: shortcut ? true : undefined });
-      const replacement = response?.replacement;
+      const list: string[] = Array.isArray(response?.candidates)
+        ? [...new Set<string>((response.candidates as unknown[]).filter((value): value is string =>
+            typeof value === "string" && /^\p{L}{4,32}$/u.test(value)))].slice(0, 5)
+        : [];
+      const replacement = typeof response?.replacement === "string" ? response.replacement
+        : list.length ? list[0] : undefined;
       edit.proof = response?.proof;
       if (!replacement || request !== revision || !current(edit)) return;
       if (mode === "auto" && !response.manual) apply(edit, replacement);
+      else if (list.length >= 2) suggestList(edit, list);
       else suggest(edit, replacement);
     } catch { /* The extension may have been reloaded. Leave the text alone. */ }
   }
@@ -732,6 +853,14 @@
       event.stopImmediatePropagation();
       const pages = automatic.pages;
       pages.scrollTop += (event.key === "PageDown" ? 1 : -1) * Math.max(20, pages.clientHeight - 24);
+      return;
+    }
+    if (pending?.list && pending.tip.isConnected && !event.isComposing &&
+        (event.key === "ArrowDown" || event.key === "ArrowUp") &&
+        !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setActive(pending.list, pending.list.active + (event.key === "ArrowDown" ? 1 : -1));
       return;
     }
     if (event.key === "Control" || event.key === "Shift") return;
@@ -806,8 +935,7 @@
     if (undo) undo.proof = undefined;
     undo = undefined;
     if (!document.hasFocus()) {
-      pending?.tip.remove();
-      pending = undefined;
+      clearPending();
       stopAuto();
       previousInput = undefined;
       if (manual && inline) stopManual();

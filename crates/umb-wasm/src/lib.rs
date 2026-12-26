@@ -53,6 +53,9 @@ impl Lexicon {
     pub fn correct(&self, word: &str) -> Option<String> {
         self.0.correct(word)
     }
+    pub fn candidates(&self, word: &str, baseline: &str) -> Vec<String> {
+        self.0.candidates(word, baseline)
+    }
 }
 
 #[wasm_bindgen]

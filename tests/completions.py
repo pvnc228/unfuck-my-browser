@@ -614,6 +614,58 @@ Object.defineProperty(globalThis, "LanguageModel", {value: {
         await tip.wait_for()
         await configure("manual")
         await tip.wait_for(state="detached")
+        # P20.3 candidate list vs P12 inline completions coexistence (simulated model).
+        await options.evaluate("chrome.storage.local.set({candidates: true})")
+        await options.wait_for_function(
+            "async () => (await chrome.storage.local.get('candidates')).candidates === true"
+        )
+        await configure("fixed")
+        await asyncio.sleep(0.1)
+        local = await ctx.new_page()
+        local.set_default_timeout(5000)
+        await local.goto(BASE + "coexist")
+        await local.evaluate("html => document.body.innerHTML=html", HTML)
+        lfield = local.locator("textarea")
+        llist = local.locator("[role=listbox]")
+        ltip = local.locator(TIP)
+        await lfield.fill("")
+        await lfield.focus()
+        await local.keyboard.type("helo ")
+        await llist.wait_for()
+        assert await local.locator("[role=option]").count() == 5
+        await local.keyboard.press("Control+Shift+Space")
+        await asyncio.sleep(0.3)
+        assert await llist.count() == 1
+        assert await ltip.count() == 0
+        assert await local.get_attribute("html", "data-calls") in (None, "0")
+        await local.evaluate("document.documentElement.dataset.late=''")
+        await lfield.fill("")
+        await local.keyboard.insert_text("slow")
+        await local.wait_for_function("document.documentElement.dataset.calls==='1'")
+        await lfield.fill("")
+        await local.keyboard.type("helo ")
+        await llist.wait_for()
+        await local.wait_for_function("document.documentElement.dataset.late==='yes'")
+        assert await llist.count() == 1
+        assert await ltip.count() == 0
+        assert await lfield.input_value() == "helo "
+        assert await local.get_attribute("html", "data-calls") == "1"
+        await local.keyboard.press("Escape")
+        await llist.wait_for(state="detached")
+        await lfield.fill("")
+        await lfield.focus()
+        await local.keyboard.insert_text("Hello")
+        await ltip.wait_for()
+        await local.wait_for_function("document.documentElement.dataset.calls==='2'")
+        assert await llist.count() == 0
+        await local.keyboard.press("Tab")
+        assert await lfield.input_value() == "Hello, friend"
+        await local.close()
+        await options.evaluate("chrome.storage.local.set({candidates: false})")
+        await options.wait_for_function(
+            "async () => (await chrome.storage.local.get('candidates')).candidates === false"
+        )
+        await page.bring_to_front()
         await configure("fixed")
         await type_text("lock")
         await tip.wait_for()

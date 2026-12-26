@@ -33,6 +33,14 @@ const translations: Record<string, readonly [string, string, string, string, str
   "Предложить замену по Tab": ["Suggest replacement with Tab", "Ersatz mit Tab vorschlagen", "Proposer un remplacement avec Tab", "Sugerir reemplazo con Tab", "Suggerisci la sostituzione con Tab"],
   "Исправлять автоматически": ["Correct automatically", "Automatisch korrigieren", "Corriger automatiquement", "Corregir automáticamente", "Correggi automaticamente"],
   "Не исправлять": ["Do not correct", "Nicht korrigieren", "Ne pas corriger", "No corregir", "Non correggere"],
+  "Предлагать варианты замены": ["Offer replacement options", "Ersatzvarianten anbieten", "Proposer des variantes de remplacement", "Ofrecer variantes de sustitución", "Offri varianti di sostituzione"],
+  "По умолчанию выключено. До пяти ручных вариантов: стрелки выбирают, Tab вставляет, Esc скрывает, Ctrl+Z отменяет.": [
+    "Off by default. Up to five manual candidates: arrows choose, Tab inserts, Escape hides, Ctrl+Z undoes.",
+    "Standardmäßig aus. Bis zu fünf manuelle Kandidaten: Pfeiltasten wählen, Tab fügt ein, Esc blendet aus, Strg+Z macht rückgängig.",
+    "Désactivé par défaut. Jusqu’à cinq candidats manuels : les flèches choisissent, Tab insère, Échap masque, Ctrl+Z annule.",
+    "Desactivado de forma predeterminada. Hasta cinco candidatos manuales: las flechas eligen, Tab inserta, Esc oculta, Ctrl+Z deshace.",
+    "Disattivato per impostazione predefinita. Fino a cinque candidati manuali: le frecce scelgono, Tab inserisce, Esc nasconde, Ctrl+Z annulla."
+  ],
   "Проверка на устройстве · RU, EN, DE, FR, ES, IT. Раскладка EN ↔ RU. Esc скрывает подсказку, Ctrl+Z отменяет замену.": [
     "On-device check · RU, EN, DE, FR, ES, IT. EN ↔ RU keyboard layout. Esc hides the suggestion, Ctrl+Z undoes the replacement.",
     "Prüfung auf dem Gerät · RU, EN, DE, FR, ES, IT. Tastaturlayout EN ↔ RU. Esc blendet den Vorschlag aus, Strg+Z macht die Ersetzung rückgängig.",

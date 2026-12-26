@@ -1,8 +1,24 @@
 use spellbook::Dictionary;
+use std::{collections::HashSet, sync::OnceLock};
+
+const LATIN_ALPHABET: &str = "abcdefghijklmnopqrstuvwxyzàáâäçèéêëìíîïñòóôöùúûüßœ";
+const CYRILLIC_ALPHABET: &str = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
+
+fn common_words() -> &'static [&'static str] {
+    static WORDS: OnceLock<Vec<&'static str>> = OnceLock::new();
+    WORDS.get_or_init(|| {
+        include_str!("../common.txt")
+            .lines()
+            .skip(8)
+            .filter(|line| !line.is_empty())
+            .collect()
+    })
+}
 
 #[derive(Default)]
 pub struct Lexicon {
     dictionaries: Vec<Dictionary>,
+    scripts: Vec<u8>,
     roots: [Vec<Root>; 17],
     text: String,
 }
@@ -99,8 +115,16 @@ impl Lexicon {
     pub fn add(&mut self, aff: &str, dic: &str) -> Result<(), String> {
         self.dictionaries
             .push(Dictionary::new(aff, dic).map_err(|e| e.to_string())?);
+        let mut scripts = 0u8;
         for line in dic.lines().skip(1) {
             let word = line.split(['/', ' ', '\t']).next().unwrap_or_default();
+            for letter in word.chars().filter(|c| c.is_alphabetic()) {
+                if matches!(letter, 'а'..='я'|'А'..='Я'|'ё'|'Ё') {
+                    scripts |= 2;
+                } else {
+                    scripts |= 1;
+                }
+            }
             let n = word.chars().count();
             if !(4..=16).contains(&n) || !word.chars().all(char::is_alphabetic) {
                 continue;
@@ -112,6 +136,7 @@ impl Lexicon {
             });
             self.text.push_str(word);
         }
+        self.scripts.push(scripts);
         Ok(())
     }
 
@@ -251,11 +276,7 @@ impl Lexicon {
         let mut best = None;
         let mut buffer = Vec::with_capacity(16);
         let mask = parity(word);
-        for candidate in include_str!("../common.txt")
-            .lines()
-            .skip_while(|line| !line.is_empty())
-            .skip(1)
-        {
+        for &candidate in common_words() {
             if (mask ^ parity(candidate)).count_ones() > 4 {
                 continue;
             }
@@ -389,6 +410,226 @@ impl Lexicon {
         }
         Some(())
     }
+
+    fn known_candidate(&self, word: &str) -> bool {
+        let mut cyrillic = false;
+        let mut other = false;
+        for letter in word.chars().filter(|c| c.is_alphabetic()) {
+            if matches!(letter, 'а'..='я'|'А'..='Я'|'ё'|'Ё') {
+                cyrillic = true;
+            } else {
+                other = true;
+            }
+        }
+        if cyrillic && !other {
+            self.dictionaries
+                .iter()
+                .zip(&self.scripts)
+                .any(|(dictionary, script)| script & 2 != 0 && dictionary.check(word))
+        } else if other && !cyrillic {
+            self.dictionaries
+                .iter()
+                .zip(&self.scripts)
+                .any(|(dictionary, script)| script & 1 != 0 && dictionary.check(word))
+        } else {
+            self.known(word)
+        }
+    }
+
+    fn candidate_word(&self, candidate: &str) -> bool {
+        let mut count = 0;
+        for c in candidate.chars() {
+            if !c.is_alphabetic() {
+                return false;
+            }
+            count += 1;
+            if count > 32 {
+                return false;
+            }
+        }
+        (4..=32).contains(&count) && self.known_candidate(candidate)
+    }
+
+    /// Ordered manual-only candidate list for an unknown input; baseline top stays first.
+    pub fn candidates(&self, word: &str, baseline: &str) -> Vec<String> {
+        if word.is_empty() || !eligible_word(word) || self.known(word) {
+            return Vec::new();
+        }
+        let lower: String = word.to_lowercase();
+        let chars: Vec<char> = lower.chars().collect();
+        let alphabet = if matches!(word.chars().next(), Some('а'..='я' | 'А'..='Я' | 'ё' | 'Ё'))
+        {
+            CYRILLIC_ALPHABET
+        } else {
+            LATIN_ALPHABET
+        };
+        let letters: Vec<char> = alphabet.chars().collect();
+        let mut pool: HashSet<String> = HashSet::new();
+        let mut add = |candidate: &str| {
+            if candidate != word && self.candidate_word(candidate) {
+                pool.insert(candidate.to_owned());
+            }
+        };
+        let layout_result = layout(word).filter(|mapped| self.known(mapped));
+        if let Some(mapped) = &layout_result {
+            add(mapped);
+        } else if word.chars().next().is_some_and(char::is_uppercase) {
+            // Mirrors the cheap initial pass of `correct`; uppercase words skip its wider search.
+            let mut best: Option<String> = None;
+            let mut conflict = false;
+            let mut candidate = String::with_capacity(word.len() + 2);
+            let mut letters = word.char_indices().peekable();
+            while let Some((start, letter)) = letters.next() {
+                if let Some((next_start, next_letter)) = letters.peek().copied() {
+                    candidate.clear();
+                    candidate.push_str(&word[..start]);
+                    if letter == next_letter {
+                        candidate.push_str(&word[next_start..]);
+                    } else {
+                        candidate.push(next_letter);
+                        candidate.push(letter);
+                        candidate.push_str(&word[next_start + next_letter.len_utf8()..]);
+                    }
+                    if self.known(&candidate) {
+                        if best.as_deref().is_some_and(|value| value != candidate) {
+                            conflict = true;
+                            break;
+                        }
+                        best = Some(candidate.clone());
+                    }
+                }
+                candidate.clear();
+                candidate.push_str(&word[..start]);
+                candidate.push(letter);
+                candidate.push_str(&word[start..]);
+                if self.known(&candidate) {
+                    if best.as_deref().is_some_and(|value| value != candidate) {
+                        conflict = true;
+                        break;
+                    }
+                    best = Some(candidate.clone());
+                }
+            }
+            if !conflict && let Some(value) = &best {
+                add(value);
+            }
+        }
+        for candidate in [
+            self.accent(word),
+            self.common(word),
+            self.suggest(word),
+            self.unique_root(word),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            add(&candidate);
+        }
+
+        let mut edits: HashSet<String> = HashSet::new();
+        let n = chars.len();
+        let make = |parts: &[&[char]]| {
+            let mut value = String::with_capacity(lower.len() + 2);
+            for part in parts {
+                value.extend(part.iter());
+            }
+            value
+        };
+        for i in 0..n {
+            edits.insert(make(&[&chars[..i], &chars[i + 1..]]));
+            for &letter in &letters {
+                if letter != chars[i] {
+                    edits.insert(make(&[&chars[..i], &[letter], &chars[i + 1..]]));
+                }
+            }
+            if i + 1 < n && chars[i] != chars[i + 1] {
+                let mut swapped = chars.clone();
+                swapped.swap(i, i + 1);
+                edits.insert(swapped.into_iter().collect());
+            }
+            for &letter in &letters {
+                edits.insert(make(&[&chars[..i], &[letter], &chars[i..]]));
+            }
+        }
+        for &letter in &letters {
+            let mut value = lower.clone();
+            value.push(letter);
+            edits.insert(value);
+        }
+        let input_first = word.chars().next();
+        let lower_first = lower.chars().next();
+        for edit in &edits {
+            add(edit);
+            if input_first != lower_first {
+                let mut capitalized = String::with_capacity(edit.len() + 1);
+                let mut iter = edit.chars();
+                if let Some(first) = iter.next() {
+                    capitalized.extend(first.to_uppercase());
+                    capitalized.push_str(iter.as_str());
+                    add(&capitalized);
+                }
+            }
+        }
+
+        let common = common_words();
+        for &candidate in common {
+            if candidate.chars().count().abs_diff(n) <= 2 {
+                let candidate_chars: Vec<char> = candidate.chars().collect();
+                if osa_distance(&chars, &candidate_chars) <= 2 {
+                    add(candidate);
+                }
+            }
+        }
+
+        let mut ordered: Vec<(String, usize, bool)> = pool
+            .into_iter()
+            .map(|candidate| {
+                let lower_candidate: String = candidate.to_lowercase();
+                let distance = osa_distance(&chars, &lower_candidate.chars().collect::<Vec<_>>());
+                let in_common = common.binary_search(&lower_candidate.as_str()).is_ok();
+                (candidate, distance, in_common)
+            })
+            .collect();
+        ordered.sort_by(|a, b| {
+            a.1.cmp(&b.1)
+                .then_with(|| b.2.cmp(&a.2))
+                .then_with(|| a.0.cmp(&b.0))
+        });
+
+        let mut result = Vec::with_capacity(5);
+        if !baseline.is_empty() && baseline != word && self.known(baseline) {
+            result.push(baseline.to_owned());
+        }
+        for (candidate, _, _) in ordered {
+            if result.len() >= 5 {
+                break;
+            }
+            if !result.contains(&candidate) {
+                result.push(candidate);
+            }
+        }
+        result
+    }
+}
+
+fn osa_distance(a: &[char], b: &[char]) -> usize {
+    let mut prev2 = vec![0usize; b.len() + 1];
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    let mut cur = vec![0usize; b.len() + 1];
+    for (i, &ac) in a.iter().enumerate() {
+        cur[0] = i + 1;
+        for (j, &bc) in b.iter().enumerate() {
+            let cost = usize::from(ac != bc);
+            let mut value = (prev[j + 1] + 1).min(cur[j] + 1).min(prev[j] + cost);
+            if i > 0 && j > 0 && ac == b[j - 1] && a[i - 1] == bc {
+                value = value.min(prev2[j - 1] + 1);
+            }
+            cur[j + 1] = value;
+        }
+        std::mem::swap(&mut prev2, &mut prev);
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    prev[b.len()]
 }
 
 fn layout(word: &str) -> Option<String> {
@@ -528,6 +769,42 @@ fn accents_are_local_to_enabled_dictionaries_and_ambiguous_forms_abstain() {
     lex.add("SET UTF-8\n", "2\nrésume\nbeautiful\n").unwrap();
     assert_eq!(lex.accent("resume"), None);
     assert_eq!(lex.common("bautifl").as_deref(), Some("beautiful"));
+}
+
+#[test]
+fn candidates_cap_order_known_inputs_and_baseline() {
+    let mut lex = Lexicon::default();
+    lex.add("SET UTF-8\n", "5\nhello\nhelp\nhells\nworld\nhelio\n")
+        .unwrap();
+    assert!(lex.candidates("", "").is_empty());
+    assert!(lex.candidates("xyz", "").is_empty());
+    assert!(lex.candidates("hello", "").is_empty());
+    assert!(lex.candidates("hello", "help").is_empty());
+    let list = lex.candidates("helo", "");
+    assert!(list.len() <= 5 && list.contains(&"hello".to_string()));
+    let list = lex.candidates("helo", "hello");
+    assert_eq!(list[0], "hello");
+    let list = lex.candidates("helo", "help");
+    assert!(list.len() <= 5);
+    assert_eq!(list[0], "help");
+    let unique: std::collections::HashSet<&String> = list.iter().collect();
+    assert_eq!(unique.len(), list.len());
+    assert_ne!(
+        lex.candidates("helo", "unknown")
+            .first()
+            .map(String::as_str),
+        Some("unknown")
+    );
+}
+
+#[test]
+fn osa_distance_counts_transpositions_once() {
+    let chars = |value: &str| value.chars().collect::<Vec<_>>();
+    assert_eq!(osa_distance(&chars("fule"), &chars("aule")), 1);
+    assert_eq!(osa_distance(&chars("fule"), &chars("flue")), 1);
+    assert_eq!(osa_distance(&chars("comisions"), &chars("comisionas")), 1);
+    assert_eq!(osa_distance(&chars("comisions"), &chars("comisionar")), 2);
+    assert_eq!(osa_distance(&chars("kitten"), &chars("sitting")), 3);
 }
 
 #[test]

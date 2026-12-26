@@ -158,7 +158,8 @@ async def run(root, pw):
     await worker.evaluate("""() => {
         const get = chrome.storage.session.get.bind(chrome.storage.session);
         chrome.storage.session.get = async keys => {
-            if (keys === "vaultRoot") {
+            if (keys === "vaultRoot" && !globalThis.hooked) {
+                globalThis.hooked = true;
                 await new Promise(resolve => globalThis.finishRead = resolve);
             }
             return get(keys);
@@ -176,9 +177,31 @@ async def run(root, pw):
         "document.querySelector('textarea').value === 'browser '", timeout=5000
     )
     assert await data() == before
+    await options.select_option("#typing", "tab")
+    await options.wait_for_function(
+        "async () => (await chrome.storage.local.get('mode')).mode === 'tab'"
+    )
+    await options.evaluate("chrome.storage.local.set({candidates: true})")
+    await options.wait_for_function(
+        "async () => (await chrome.storage.local.get('candidates')).candidates === true"
+    )
+    await asyncio.sleep(0.3)
+    await type_word("helo")
+    await page.locator("[role=listbox]").wait_for()
+    items = page.locator("[role=listbox] [role=option]")
+    assert await items.count() == 5
+    assert await items.nth(0).text_content() == "hello"
+    assert await items.nth(1).text_content() == "belo"
+    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press("Tab")
+    assert await field.input_value() == "belo "
+    await page.keyboard.press("Control+z")
+    assert await field.input_value() == "helo "
+    await wait_entry("helo", seen=1, reversals=1)
+    await options.evaluate("chrome.storage.local.set({candidates: false})")
     await ctx.close()
     print(
-        "Chrome dictionary, native undo, approval, deletion, worker restart and lock passed"
+        "Chrome dictionary, native undo, approval, deletion, worker restart, lock and candidate proof passed"
     )
 
 

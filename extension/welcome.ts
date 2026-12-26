@@ -13,6 +13,7 @@ const labels = {
   warnings: "Duplicate warnings|Предупреждения о дублях|Duplikatwarnungen|Alertes de doublons|Avisos de duplicados|Avvisi di duplicati",
   seconds: "Idle seconds|Секунды простоя|Sekunden inaktiv|Secondes d’inactivité|Segundos de inactividad|Secondi di inattività",
   mode: "Typing mode|Режим ввода|Eingabemodus|Mode de saisie|Modo de escritura|Modalità di digitazione",
+  candidates: "Suggestion options|Варианты замены|Ersatzvarianten|Variantes de remplacement|Variantes de sustitución|Varianti di sostituzione",
   guide: "Quick start|Быстрый старт|Schnellstart|Prise en main|Inicio rápido|Guida rapida",
   skip: "Dismiss guide|Скрыть подсказки|Anleitung schließen|Fermer le guide|Cerrar guía|Chiudi guida",
   try: "Offline demo · type Hello for a sample completion, ghbdtn or првиет for Russian. Press Tab to accept.|Демо без сети · введите Hello для примера дополнения, ghbdtn или првиет для исправления на русском. Принять по Tab.|Offline-Demo · Hello für eine Beispielergänzung, ghbdtn oder првиет für Russisch. Mit Tab übernehmen.|Démo hors ligne · tapez Hello pour une suggestion, ghbdtn ou првиет pour le russe. Acceptez avec Tab.|Demo sin conexión · escribe Hello para completar, ghbdtn o првиет para ruso. Acepta con Tab.|Demo offline · digita Hello per un completamento, ghbdtn o првиет per il russo. Accetta con Tab.",

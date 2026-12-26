@@ -114,12 +114,16 @@ async def run(root, pw, previous):
             ctx.browser.version,
             "reload, prefs, vault retry, site, keyboard, unsaved edits passed",
         )
+        candidate_labels = set()
         for code in ["en", "ru", "de", "fr", "it", "es"]:
             await access.evaluate(
                 "language=>chrome.storage.local.set({language})", code
             )
             await access.reload()
             await access.wait_for_selector("#ai-save:enabled")
+            await access.locator("#candidates").wait_for()
+            assert not await access.locator("#candidates").is_checked()
+            candidate_labels.add(await access.locator("label:has(#candidates)").inner_text())
             for width in [320, 650, 1024]:
                 await access.set_viewport_size(dict(width=width, height=720))
                 for zoom in [1, 1.5, 2]:
@@ -144,6 +148,7 @@ async def run(root, pw, previous):
                 assert await access.evaluate(
                     "document.documentElement.scrollWidth <= innerWidth+1"
                 )
+        assert len(candidate_labels) == 6, candidate_labels
         print("54 settings layouts and 18 Chrome zoom cases passed")
     finally:
         await ctx.close()

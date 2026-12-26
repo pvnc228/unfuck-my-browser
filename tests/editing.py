@@ -210,5 +210,260 @@ async def check_editing(ctx, options, stop_worker):
     await page.wait_for_timeout(150)
     assert await a.input_value() == "ghbdtn "
     assert set(await options.evaluate("chrome.storage.local.get(null)")) <= {"mode","seconds","automatic","warnings","language"}
-    await page.close()
     print("P2: excluded inputs, disabled after reload and preference-only storage", flush=True)
+
+    async def candidates_setting(value):
+        await options.wait_for_function("() => !document.querySelector('#candidates').disabled")
+        if value:
+            await options.check("#candidates")
+        else:
+            await options.uncheck("#candidates")
+        await options.wait_for_function(
+            "async value => (await chrome.storage.local.get('candidates')).candidates === value",
+            arg=value,
+        )
+        await page.bring_to_front()
+
+    await mode("tab")
+    await candidates_setting(True)
+    assert await options.locator("#candidates").is_checked()
+    box = page.locator("[role=listbox]")
+    attribute_names = ["role", "aria-expanded", "aria-controls", "aria-activedescendant", "aria-autocomplete"]
+
+    await a.fill("")
+    await a.focus()
+    await page.keyboard.type("helo ")
+    await box.wait_for()
+    assert await box.get_attribute("role") == "listbox"
+    assert await box.get_attribute("aria-label") == "Варианты исправления"
+    items = box.locator("[role=option]")
+    count = await items.count()
+    assert count == 5, count
+    texts = await items.all_text_contents()
+    assert texts[:2] == ["hello", "belo"], texts
+    ids = [await items.nth(i).get_attribute("id") for i in range(count)]
+    assert all(ids) and len(set(ids)) == count
+    assert await a.get_attribute("role") == "combobox"
+    assert await a.get_attribute("aria-expanded") == "true"
+    assert await a.get_attribute("aria-controls") == await box.get_attribute("id")
+    assert await a.get_attribute("aria-autocomplete") == "list"
+    assert await a.get_attribute("aria-activedescendant") == ids[0]
+    assert await items.nth(0).get_attribute("aria-selected") == "true"
+    for i in range(1, count):
+        assert await items.nth(i).get_attribute("aria-selected") is None
+    assert await box.evaluate("e => getComputedStyle(e).pointerEvents") == "none"
+    assert await a.evaluate("e => [e.selectionStart, e.selectionEnd, document.activeElement === e]") == [5, 5, True]
+    await page.keyboard.press("ArrowDown")
+    assert await a.get_attribute("aria-activedescendant") == ids[1]
+    assert await items.nth(1).get_attribute("aria-selected") == "true"
+    assert await items.nth(0).get_attribute("aria-selected") is None
+    for _ in range(10):
+        await page.keyboard.press("ArrowDown")
+    assert await a.get_attribute("aria-activedescendant") == ids[-1]
+    await page.keyboard.press("ArrowUp")
+    assert await a.get_attribute("aria-activedescendant") == ids[-2]
+    assert await a.evaluate("e => [e.selectionStart, e.selectionEnd]") == [5, 5]
+    await page.evaluate("""() => {
+        window.escapePrevented = null;
+        window.addEventListener("keydown", event => {
+            if (event.key === "Escape") window.escapePrevented = event.defaultPrevented;
+        }, { once: true });
+    }""")
+    await page.keyboard.press("Escape")
+    await box.wait_for(state="detached")
+    assert await page.evaluate("window.escapePrevented") is False
+    for attr in attribute_names:
+        assert await a.get_attribute(attr) is None, attr
+    await page.keyboard.press("Tab")
+    assert await page.evaluate("document.activeElement.id") == "b"
+    await a.focus()
+
+    await a.fill("")
+    await page.keyboard.type("helo ")
+    await box.wait_for()
+    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press("Tab")
+    assert await a.input_value() == "belo "
+    assert await a.evaluate("e => [e.selectionStart, e.selectionEnd]") == [5, 5]
+    assert await box.count() == 0
+    for attr in attribute_names:
+        assert await a.get_attribute(attr) is None, attr
+    await page.keyboard.press("Control+z")
+    assert await a.input_value() == "helo "
+
+    await a.fill("")
+    await page.keyboard.insert_text("maaña")
+    await page.keyboard.press("Space")
+    await box.wait_for()
+    items = box.locator("[role=option]")
+    assert await items.count() >= 2
+    assert await items.nth(0).text_content() == "amaña"
+    assert await a.get_attribute("aria-activedescendant") == await items.nth(0).get_attribute("id")
+    await page.keyboard.press("Escape")
+    await box.wait_for(state="detached")
+    for attr in attribute_names:
+        assert await a.get_attribute(attr) is None, attr
+
+    await a.fill("")
+    await page.keyboard.type("conpuetr ")
+    single = page.locator("html > div[data-umb-correction]:not([role=listbox])")
+    await single.wait_for()
+    assert await box.count() == 0
+    await page.keyboard.press("Tab")
+    assert await a.input_value() == "computer "
+    await page.keyboard.press("Control+z")
+    assert await a.input_value() == "conpuetr "
+
+    await a.fill("")
+    await a.evaluate("e => e.maxLength = 5")
+    await page.keyboard.type("helo ")
+    await box.wait_for()
+    await page.keyboard.press("Tab")
+    await page.wait_for_timeout(120)
+    assert await a.input_value() == "helo "
+    assert await box.count() == 0
+    for attr in attribute_names:
+        assert await a.get_attribute(attr) is None, attr
+    await a.evaluate("e => e.removeAttribute('maxlength')")
+
+    await a.fill("")
+    await page.keyboard.type("helo ")
+    await box.wait_for()
+    await page.evaluate("""() => {
+        window.tabPrevented = null;
+        window.addEventListener("keydown", event => {
+            if (event.key === "Tab") window.tabPrevented = event.defaultPrevented;
+        });
+    }""")
+    await page.keyboard.press("Shift+Tab")
+    await box.wait_for(state="detached")
+    assert await page.evaluate("window.tabPrevented") is False
+    for attr in attribute_names:
+        assert await a.get_attribute(attr) is None, attr
+
+    for name in ["pointerdown", "paste", "drop", "scroll", "resize"]:
+        await a.fill("")
+        await a.focus()
+        await page.keyboard.type("helo ")
+        await box.wait_for()
+        await page.evaluate("name => window.dispatchEvent(new Event(name))", name)
+        await box.wait_for(state="detached")
+        for attr in attribute_names:
+            assert await a.get_attribute(attr) is None, (name, attr)
+
+    await a.fill("")
+    await page.keyboard.type("helo ")
+    await box.wait_for()
+    await a.dispatch_event("compositionstart")
+    await box.wait_for(state="detached")
+    for attr in attribute_names:
+        assert await a.get_attribute(attr) is None, attr
+    await a.dispatch_event("compositionend")
+
+    await a.fill("")
+    await page.keyboard.type("helo ")
+    await box.wait_for()
+    await a.evaluate("e => e.setSelectionRange(0, 0)")
+    await box.wait_for(state="detached")
+    for attr in attribute_names:
+        assert await a.get_attribute(attr) is None, attr
+
+    await a.fill("")
+    await a.focus()
+    await page.keyboard.type("helo ")
+    await box.wait_for()
+    await page.locator("button").focus()
+    await box.wait_for(state="detached")
+    for attr in attribute_names:
+        assert await a.get_attribute(attr) is None, attr
+
+    await a.fill("")
+    await a.focus()
+    await page.keyboard.type("helo ")
+    await box.wait_for()
+    await options.evaluate("chrome.storage.local.set({candidates: false})")
+    await box.wait_for(state="detached")
+    for attr in attribute_names:
+        assert await a.get_attribute(attr) is None, attr
+    assert not await options.locator("#candidates").is_checked()
+    await options.evaluate("chrome.storage.local.set({candidates: true})")
+    await options.wait_for_function("() => document.querySelector('#candidates').checked")
+    await page.bring_to_front()
+
+    await page.evaluate("""() => {
+        const field = document.createElement("input");
+        field.id = "conflict";
+        field.setAttribute("role", "textbox");
+        field.setAttribute("aria-label", "page field");
+        field.setAttribute("aria-expanded", "false");
+        field.setAttribute("aria-controls", "page-list");
+        field.setAttribute("aria-activedescendant", "page-option");
+        field.setAttribute("aria-autocomplete", "both");
+        document.body.append(field);
+    }""")
+    conflict = page.locator("#conflict")
+    await conflict.focus()
+    await page.keyboard.type("helo ")
+    await box.wait_for()
+    assert await conflict.get_attribute("role") == "textbox"
+    assert await conflict.get_attribute("aria-expanded") == "false"
+    assert await conflict.get_attribute("aria-controls") == "page-list"
+    assert await conflict.get_attribute("aria-activedescendant") == "page-option"
+    assert await conflict.get_attribute("aria-autocomplete") == "both"
+    live = page.locator("html > div[role=status]")
+    await live.wait_for()
+    assert await live.text_content() == "hello"
+    await page.keyboard.press("ArrowDown")
+    assert await live.text_content() == "belo"
+    await page.keyboard.press("Escape")
+    await box.wait_for(state="detached")
+    await live.wait_for(state="detached")
+    assert await conflict.get_attribute("role") == "textbox"
+    assert await conflict.get_attribute("aria-expanded") == "false"
+    assert await conflict.get_attribute("aria-controls") == "page-list"
+    assert await conflict.get_attribute("aria-activedescendant") == "page-option"
+    assert await conflict.get_attribute("aria-autocomplete") == "both"
+
+    await options.evaluate("chrome.storage.local.set({language: 'en'})")
+    await page.bring_to_front()
+    await a.fill("")
+    await a.focus()
+    await page.keyboard.type("helo ")
+    await box.wait_for()
+    assert await box.get_attribute("aria-label") == "Spelling suggestions"
+    await page.keyboard.press("Escape")
+    await box.wait_for(state="detached")
+    await options.evaluate("chrome.storage.local.set({language: 'ru'})")
+    await page.bring_to_front()
+
+    await page.set_viewport_size({"width": 320, "height": 600})
+    await a.fill("")
+    await a.focus()
+    await page.keyboard.type("helo ")
+    await box.wait_for()
+    bounds = await box.bounding_box()
+    assert bounds and bounds["x"] >= 0 and bounds["y"] >= 0
+    assert bounds["x"] + bounds["width"] <= 321 and bounds["y"] + bounds["height"] <= 601, bounds
+    assert await box.locator("[role=option]").count() == 5
+    await page.keyboard.press("Escape")
+    await box.wait_for(state="detached")
+    await page.set_viewport_size({"width": 1280, "height": 720})
+
+    await mode("auto")
+    await a.fill("")
+    await a.focus()
+    await page.keyboard.type("hlelo ")
+    await page.wait_for_function("document.querySelector('#a').value === 'hello '")
+    assert await box.count() == 0
+    await page.keyboard.press("Control+z")
+    await a.fill("")
+    await page.keyboard.type("helo ")
+    await box.wait_for()
+    assert await a.input_value() == "helo "
+    await page.keyboard.press("Escape")
+    await box.wait_for(state="detached")
+    await mode("tab")
+    await a.fill("")
+    await a.focus()
+    print("P20.3: candidate listbox, keys, ARIA restore, IME, blur, settings, locale and auto path", flush=True)
+    await page.close()

@@ -11,13 +11,24 @@ test("regional locale, unsupported fallback and manual override", () => {
 
 test("strict settings envelope, exact fields and bounded values", () => {
   assert.deepEqual(decode(encode(portable)), portable);
+  assert.equal(JSON.parse(encode(portable)).version, 2);
+  assert.equal(Object.keys(JSON.parse(encode(portable)).settings).length, 7);
+  const legacy = { ...portable };
+  delete legacy.candidates;
+  assert.deepEqual(decode(JSON.stringify({ version: 1, settings: legacy })), portable);
   for (const patch of [{ secret: "fictional" }, { language: "xyz" }, { seconds: -1 },
     { seconds: 2 ** 32 }, { seconds: 1.2 }, { automatic: 0 }, { warnings: null },
-    { dictionaries: "" }, { dictionaries: "en,en" }, { dictionaries: "en,private" }, { mode: "ai" }]) {
-    assert.throws(() => decode(JSON.stringify({version: 1, settings: {...portable, ...patch}})));
+    { dictionaries: "" }, { dictionaries: "en,en" }, { dictionaries: "en,private" }, { mode: "ai" },
+    { candidates: "yes" }, { candidates: 1 }, { candidates: null }]) {
+    assert.throws(() => decode(JSON.stringify({version: 2, settings: {...portable, ...patch}})));
+    assert.throws(() => decode(JSON.stringify({version: 1, settings: {...legacy, ...patch}})));
   }
   for (const text of ["{", " ".repeat(4096) + encode(portable),
-    JSON.stringify({version: 2, settings: portable}), JSON.stringify({version: 1, settings: portable, secret: 1})])
+    JSON.stringify({version: 3, settings: portable}),
+    JSON.stringify({version: 2, settings: legacy}),
+    JSON.stringify({version: 1, settings: portable}),
+    JSON.stringify({version: 1, settings: legacy, extra: 1}),
+    JSON.stringify({version: 2, settings: portable, secret: 1})])
     assert.throws(() => decode(text));
   for (const key of fields) assert.throws(() => encode({...portable, [key]: undefined}));
 });
@@ -41,9 +52,14 @@ test("two clients, stale conflict, unrelated changes, quota and invalid sync", a
   assert.equal(here.language, "de");
   chrome.storage.sync.set = async () => { throw Error("quota"); };
   await assert.rejects(apply("push", ["automatic"], here, await synced()), /quota/);
+  remote["umb.v1.candidates"] = true;
+  assert.deepEqual(await synced(), {seconds: 10, language: "de", candidates: true});
+  remote["umb.v1.candidates"] = "yes";
+  await assert.rejects(synced(), /Invalid sync value/);
   remote["umb.v1.mode"] = "unknown";
   await assert.rejects(synced());
   assert.equal(here.mode, "tab");
+  assert.equal(here.candidates, false);
 });
 
 test("competing confirmations cannot both replace the same local value", async () => {
