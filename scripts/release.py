@@ -48,7 +48,7 @@ for name in ("crates/umb-core/common.txt", "Cargo.toml", "Cargo.lock", "package.
              "scripts/native.ps1", "scripts/build.mjs", "scripts/release.py", "scripts/artwork.py",
              "extension/guard.js", "extension/manifest.json", "extension/ui.css", "extension/icon.png"):
     source[name] = Path(name)
-for pattern in ("docs/design/*.png", "crates/*/Cargo.toml", "crates/*/src/*.rs", "extension/*.ts", "extension/*.html", "tests/*.py", "tests/*.mjs"):
+for pattern in ("docs/design/*.png", "crates/*/Cargo.toml", "crates/*/src/*.rs", "extension/*.ts", "extension/*.html", "tests/*.py", "tests/*.mjs", "tests/fixtures/typing/*"):
     for path in Path().glob(pattern):
         source[path.as_posix()] = path
 

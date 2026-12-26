@@ -31,3 +31,40 @@ https://creativecommons.org/licenses/by-sa/4.0/
 For en, ru, de, fr, es and it take the first 3000 lines of LANG/LANG_50k.txt,
 strip the final space and count, retain alphabetic words of 7 to 16 characters,
 deduplicate and sort by Unicode code point. No scores are retained.
+
+Offline typing evaluation fixtures in tests/fixtures/typing/ (source archive
+only) are derived word pairs and authored fictional controls. See
+tests/fixtures/typing/PROVENANCE.md for pinned revisions, source SHA-256
+hashes, filters, changes and exclusions. Fixture data are separate from the
+GPL-licensed code: Wikipedia-derived pairs are CC BY-SA 4.0; TOEFL-Spell
+pairs are CC BY-SA 4.0; MERLIN pairs are CC BY-SA 4.0; ai-forever benchmark
+pairs are MIT; authored fictional controls are original test data for this
+project. No source essays, sentences, metadata, identifiers or raw archives
+are included.
+
+Wikipedia contributors (en oldid 1199637275, es 159102205, de 271038106,
+fr 229968367/236141030/241384421, it 151062571, ru 156483331), text under
+CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/ ; changes:
+parsed to single-word pairs, filtered, deduplicated and hash-split.
+
+Educational Testing Service, TOEFL-Spell, commit 252ee893b75dbf6186facf9ffda5fc4bc5dc9eca,
+https://github.com/EducationalTestingService/TOEFL-Spell , Annotations.tsv,
+CC BY-SA 4.0 Unported, https://creativecommons.org/licenses/by-sa/4.0/ ;
+changes: filtered to single-word alphabetic pairs, corrections accepted by
+the enabled dictionary, deduplicated and hash-split; no essays included.
+
+ai-forever (Nikita Martynov and contributors), Russian Spellcheck Benchmark,
+commit 3395aa540689e4393c3e18d063e73a5b99d7f047,
+https://huggingface.co/datasets/ai-forever/spellcheck_benchmark , MIT License;
+changes: sentence pairs word-diffed, filtered to single Cyrillic word pairs,
+dictionary-filtered, deduplicated and split by source and hash; no sentences
+included.
+
+Eurac Research, MERLIN Corpus v1.2 (text),
+https://www.merlin-platform.eu/C_data.php , CC BY-SA 4.0,
+https://creativecommons.org/licenses/by-sa/4.0/ ; changes: Italian learner
+texts and target hypotheses retained only as derived word-level pairs after
+filtering, deduplication and hashing; no learner texts or metadata included.
+
+Reviewed notices do not constitute legal advice; preserve
+tests/fixtures/typing/PROVENANCE.md with redistributed fixture data.
