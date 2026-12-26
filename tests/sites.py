@@ -222,6 +222,16 @@ async def run(root, pw):
         async def upload_pack(value):
             await upload_file("fixture-pack.json", json.dumps(value).encode())
 
+        async def saved_config():
+            return await options.evaluate("""() => new Promise(resolve => {
+                const port = chrome.runtime.connect({name:'models'});
+                port.onMessage.addListener(msg => {
+                    port.disconnect();
+                    resolve(msg.config);
+                });
+                port.postMessage({action:'get'});
+            })""")
+
         reddit_rule = "www.reddit.com Use a fictional concise tone."
         docs_rule = "docs.example Prefer short paragraphs."
         pack = {
@@ -236,6 +246,19 @@ async def run(root, pw):
             ],
         }
         resulting = "\n".join(["mail.google.com Formal", reddit_rule, docs_rule])
+        invalid_rules_error = (
+            "В текущих правилах сайтов есть некорректная строка. "
+            "Исправьте её перед импортом набора."
+        )
+        limit_error = "Итоговые правила сайтов превышают лимит 8 192 символа."
+        duplicate_export_error = (
+            "После нормализации в правилах сайтов есть повторяющиеся строки. "
+            "Уберите повторы перед экспортом."
+        )
+        export_size_error = (
+            "Экспортируемый набор превысит 16 КиБ. "
+            "Сократите правила сайтов перед экспортом."
+        )
         calls_before = len(calls)
         await upload_pack(pack)
         await options.locator("#pack-preview").wait_for(state="visible")
@@ -283,6 +306,17 @@ async def run(root, pw):
         await options.check("#ai-disable-presets")
         await options.locator("#pack-preview").wait_for(state="hidden")
         await options.uncheck("#ai-disable-presets")
+        assert len(calls) == calls_before
+
+        await upload_pack(pack)
+        await options.locator("#pack-preview").wait_for(state="visible")
+        await options.evaluate("document.querySelector('#ai-save').disabled = true")
+        await options.click("#pack-apply")
+        await options.locator("#pack-preview").wait_for(state="hidden")
+        assert await options.evaluate("document.activeElement.id") == "ai-domains"
+        assert await options.input_value("#ai-domains") == resulting
+        await options.evaluate("document.querySelector('#ai-save').disabled = false")
+        await options.fill("#ai-domains", "mail.google.com Formal")
         assert len(calls) == calls_before
 
         await upload_pack(pack)
@@ -386,6 +420,43 @@ async def run(root, pw):
         )
         await options.fill("#ai-domains", resulting)
         assert len(calls) == calls_before
+        await options.fill("#ai-domains", "example.org Use\nExample.Org  Use")
+        await options.evaluate("document.querySelector('#pack-status').textContent = ''")
+        await options.click("#pack-export")
+        await options.wait_for_function(
+            "text => document.querySelector('#pack-status').textContent === text",
+            arg=duplicate_export_error,
+        )
+        await options.fill(
+            "#ai-domains", "\n".join(f"h{index}.example Use" for index in range(240))
+        )
+        await options.evaluate("document.querySelector('#pack-status').textContent = ''")
+        await options.click("#pack-export")
+        await options.wait_for_function(
+            "text => document.querySelector('#pack-status').textContent === text",
+            arg=export_size_error,
+        )
+        await options.fill("#ai-domains", "example.org")
+        await options.evaluate("document.querySelector('#pack-status').textContent = ''")
+        await upload_pack(pack)
+        await options.wait_for_function(
+            "text => document.querySelector('#pack-status').textContent === text",
+            arg=invalid_rules_error,
+        )
+        assert await options.locator("#pack-preview").is_hidden()
+        assert await options.input_value("#ai-domains") == "example.org"
+        long_existing = "a.example " + "x" * (8192 - len("a.example "))
+        await options.fill("#ai-domains", long_existing)
+        await options.evaluate("document.querySelector('#pack-status').textContent = ''")
+        await upload_pack(pack)
+        await options.wait_for_function(
+            "text => document.querySelector('#pack-status').textContent === text",
+            arg=limit_error,
+        )
+        assert await options.locator("#pack-preview").is_hidden()
+        assert await options.input_value("#ai-domains") == long_existing
+        await options.fill("#ai-domains", resulting)
+        assert len(calls) == calls_before
 
         youtube_rule = "www.youtube.com Use a calm fictional tone."
         await upload_pack({
@@ -406,6 +477,46 @@ async def run(root, pw):
         assert await options.locator("#pack-preview").is_hidden()
         assert await options.input_value("#ai-domains") == resulting
         assert len(calls) == calls_before
+
+        await options.select_option("#ai-trigger", "fixed")
+        await options.check("#ai-auto")
+        assert await options.is_checked("#ai-auto")
+        await save()
+        saved = await saved_config()
+        assert saved["apiAuto"] is True and saved["trigger"] == "fixed", saved
+        telegram_rule = "web.telegram.org Use a brief fictional chat tone."
+        await upload_pack({
+            "format": "umb.site-rules",
+            "version": 1,
+            "rules": [{
+                "host": "web.telegram.org",
+                "instruction": "Use a brief fictional chat tone.",
+            }],
+        })
+        await options.locator("#pack-preview").wait_for(state="visible")
+        await options.click("#pack-apply")
+        assert not await options.is_checked("#ai-auto")
+        assert telegram_rule in await options.input_value("#ai-domains")
+        await save()
+        saved = await saved_config()
+        assert saved["apiAuto"] is False, saved
+        before_auto = len(calls)
+        await editor(page, REDDIT)
+        await asyncio.sleep(1.3)
+        assert len(calls) == before_auto
+        assert not await page.locator(TIP).count()
+        await options.select_option("#ai-trigger", "fixed")
+        await options.check("#ai-auto")
+        assert await options.is_checked("#ai-auto")
+        await save()
+        await editor(page, REDDIT)
+        await page.locator(TIP).wait_for()
+        assert len(calls) == before_auto + 1
+        auto_prompt = calls[-1]
+        assert auto_prompt.count("\nSite rules:") == 1, auto_prompt
+        assert "\nSite rules: Use a fictional concise tone.\n" in auto_prompt, auto_prompt
+        await page.keyboard.press("Escape")
+        calls_before = len(calls)
 
         labels_seen = set()
         notes_seen = set()

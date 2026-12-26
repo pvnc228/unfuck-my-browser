@@ -1,5 +1,5 @@
 import { presets } from "./presets.js";
-import { exportPack, maxPackBytes, mergePack, parsePack, type MergeResult } from "./packs.js";
+import { exportPack, maxPackBytes, mergePack, PackError, parsePack, type MergeResult } from "./packs.js";
 import { endpoint, routerBase, routerPrices } from "./providers.js";
 import type { Config } from "./models.js";
 import { t } from "./messages.js";
@@ -54,7 +54,20 @@ export function modelSettings(panel: HTMLElement) {
     try {
       const text = await file.text();
       if (id !== generation || !panel.isConnected) return;
-      const merged = mergePack(parsePack(text), domains.value, presetList.value, disablePresets.checked);
+      let pack: ReturnType<typeof parsePack>;
+      try { pack = parsePack(text); }
+      catch {
+        packStatus.textContent = t("packs.importError");
+        return;
+      }
+      let merged: MergeResult;
+      try { merged = mergePack(pack, domains.value, presetList.value, disablePresets.checked); }
+      catch (error) {
+        const key = error instanceof PackError && error.reason === "rules" ? "packs.invalidRules" :
+          error instanceof PackError && error.reason === "limit" ? "packs.limit" : "packs.importError";
+        packStatus.textContent = t(key);
+        return;
+      }
       preview = merged;
       for (const rule of merged.rules) {
         const item = document.createElement("li");
@@ -82,19 +95,26 @@ export function modelSettings(panel: HTMLElement) {
   packApply.onclick = () => {
     if (!preview) return;
     domains.value = preview.domains;
+    // Treat Apply like a manual edit so the auto-send opt-in is cleared before saving.
     domains.dispatchEvent(new Event("input", { bubbles: true }));
     packStatus.textContent = t("packs.applied");
-    if (!button.disabled) button.focus();
+    if (button.disabled) domains.focus();
+    else button.focus();
   };
   packExport.onclick = () => {
     packStatus.textContent = "";
     try {
+      const file = exportPack(domains.value);
       const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([exportPack(domains.value)], { type: "application/json" }));
+      link.href = URL.createObjectURL(new Blob([file], { type: "application/json" }));
       link.download = "umb-site-rules.json";
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-    } catch { packStatus.textContent = t("packs.exportError"); }
+    } catch (error) {
+      const key = error instanceof PackError && error.reason === "duplicate" ? "packs.exportDuplicate" :
+        error instanceof PackError && error.reason === "size" ? "packs.exportSize" : "packs.exportError";
+      packStatus.textContent = t(key);
+    }
   };
   function updateAuto() {
     auto.parentElement!.hidden = kind.value === "builtin" || trigger.value === "manual";

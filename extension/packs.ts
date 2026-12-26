@@ -7,6 +7,11 @@ export type Pack = { name?: string; description?: string; rules: PackRule[] };
 export type MergedRule = PackRule & { present: boolean };
 export type ReplacedPreset = { host: string; lines: string[] };
 export type MergeResult = { domains: string; rules: MergedRule[]; replaced: ReplacedPreset[] };
+export type PackFailure = "rules" | "limit" | "duplicate" | "size";
+
+export class PackError extends Error {
+  constructor(readonly reason: PackFailure) { super(reason); }
+}
 
 export function normalizeHost(host: string) {
   if (/[/\\@?#:%]/.test(host)) throw Error();
@@ -71,7 +76,9 @@ export function parsePack(input: string): Pack {
 
 export function mergePack(pack: Pack, domainsText: string, presetsText: string,
                           disablePresets: boolean): MergeResult {
-  const existing = parseDomainLines(domainsText);
+  let existing: string[];
+  try { existing = parseDomainLines(domainsText); }
+  catch { throw new PackError("rules"); }
   const lines = [...existing];
   const present = new Set(existing);
   const hosts = new Set(existing.map(line => line.slice(0, line.indexOf(" "))));
@@ -90,17 +97,22 @@ export function mergePack(pack: Pack, domainsText: string, presetsText: string,
     if (presets.length) replaced.push({ host: rule.host, lines: presets });
   }
   const domains = lines.join("\n");
-  if (domains.length > maxDomainsLength) throw Error();
+  if (domains.length > maxDomainsLength) throw new PackError("limit");
   return { domains, rules, replaced };
 }
 
 export function exportPack(domainsText: string) {
   const lines = parseDomainLines(domainsText);
   if (!lines.length) throw Error();
+  const seen = new Set<string>();
   const rules = lines.map(line => {
     const index = line.indexOf(" ");
     const rule = packRule(line.slice(0, index), line.slice(index + 1));
+    if (seen.has(rule.line)) throw new PackError("duplicate");
+    seen.add(rule.line);
     return { host: rule.host, instruction: rule.instruction };
   });
-  return JSON.stringify({ format, version: 1, rules }, null, 2);
+  const text = JSON.stringify({ format, version: 1, rules }, null, 2);
+  if (new TextEncoder().encode(text).length > maxPackBytes) throw new PackError("size");
+  return text;
 }

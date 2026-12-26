@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { exportPack, maxPackBytes, mergePack, normalizeHost, parseDomainLines, parsePack } from "../dist/packs.js";
+import { exportPack, maxPackBytes, mergePack, normalizeHost, PackError, parseDomainLines, parsePack } from "../dist/packs.js";
 import { presets } from "../dist/presets.js";
 import { setLanguage, t } from "../dist/messages.js";
 
@@ -147,8 +147,9 @@ test("mergePack appends in order, dedupes exact lines and reports preset replace
     ["alpha.example New rule", false]
   ]);
   assert.deepEqual(merged.replaced, []);
-  assert.throws(() => mergePack(pack, "example.org", "", false));
-  assert.throws(() => mergePack(pack, "bad/host Rule", "", false));
+  const reason = expected => error => error instanceof PackError && error.reason === expected;
+  assert.throws(() => mergePack(pack, "example.org", "", false), reason("rules"));
+  assert.throws(() => mergePack(pack, "bad/host Rule", "", false), reason("rules"));
 
   const github = presets.split("\n").find(line => line.startsWith("github.com "));
   const reddit = presets.split("\n").find(line => line.startsWith("www.reddit.com "));
@@ -190,7 +191,8 @@ test("mergePack enforces 8,192 UTF-16 units after append", () => {
   assert.equal(merged.domains.length, 8192);
   assert.equal(merged.domains, existing + "\n" + line);
   assert.equal((existing + "x").length + 1 + line.length, 8193);
-  assert.throws(() => mergePack(pack, existing + "x", "", false));
+  assert.throws(() => mergePack(pack, existing + "x", "", false),
+    error => error instanceof PackError && error.reason === "limit");
 });
 
 test("exportPack emits only the v1 envelope and rejects empty or invalid rules", () => {
@@ -215,9 +217,26 @@ test("exportPack emits only the v1 envelope and rejects empty or invalid rules",
   assert.throws(() => exportPack("example.org Bad\u2028Split"));
 });
 
+test("exportPack rejects duplicate canonical rules and oversized UTF-8 output", () => {
+  const reason = expected => error => error instanceof PackError && error.reason === expected;
+  assert.throws(() => exportPack("example.org Use\nExample.Org  Use"), reason("duplicate"));
+  const many = Array.from({ length: 240 }, (_, index) => `h${index}.example Use`).join("\n");
+  assert.ok(many.length <= 8192);
+  assert.throws(() => exportPack(many), reason("size"));
+  const long = "example.org " + "é\"".repeat(4090);
+  assert.equal(long.length, 8192);
+  assert.throws(() => exportPack(long), reason("size"));
+  const roundTrip = exportPack("example.org Use\nother.example Brief");
+  assert.deepEqual(parsePack(roundTrip).rules.map(rule => rule.line),
+    ["example.org Use", "other.example Brief"]);
+});
+
 test("pack messages exist in all six languages with literal values preserved", () => {
   const languages = ["en", "ru", "de", "fr", "es", "it"];
-  for (const key of ["packs.importError", "packs.applied", "packs.exportError"]) {
+  for (const key of [
+    "packs.importError", "packs.applied", "packs.exportError",
+    "packs.invalidRules", "packs.limit", "packs.exportDuplicate", "packs.exportSize"
+  ]) {
     const seen = new Set();
     for (const lang of languages) {
       setLanguage(lang);
