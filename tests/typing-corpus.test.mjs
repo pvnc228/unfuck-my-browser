@@ -94,6 +94,18 @@ function orderGroups(lang, rows) {
     .map(([, rows]) => rows);
 }
 
+function reproduceHashSplit(lang, rows, cap = 60) {
+  const ordered = orderGroups(lang, rows);
+  const tune = takeGroups(ordered, cap);
+  const used = new Set(tune);
+  const remaining = ordered.filter(group => !group.every(row => used.has(row)));
+  const heldout = takeGroups(remaining, cap);
+  const expected = new Map();
+  for (const row of tune) expected.set(row, "tune");
+  for (const row of heldout) expected.set(row, "heldout");
+  return { expected, tune, heldout };
+}
+
 function stripTiming(value) {
   const copy = JSON.parse(JSON.stringify(value));
   delete copy.timing;
@@ -211,11 +223,14 @@ test("fixtures: schema, provenance labels, bounds and authored controls", () => 
   assert(totalRows > 0);
 });
 
-test("fixtures: committed-row hash ordering, dedupe and splits are uniform", () => {
-  // These checks verify committed-row schema/dedupe, whole-group split integrity and
-  // hash/source-partition behavior for all six languages. The full-pool first-60/next-60
-  // selection relies on the pinned raw sources (not committed) and the documented
-  // extraction rule in PROVENANCE.md; it cannot be re-derived from fixtures alone.
+test("fixtures: committed-row dedupe, split integrity and reproducible selection", () => {
+  // These checks cover only properties that can fail on defective committed data:
+  // schema/dedupe, whole-group split integrity, disjointness, counts, source policy
+  // for ru's source-based partition, and (for non-ru) hash-selection reproduction
+  // over the committed rows. Full-pool first-60/next-60 membership depends on the
+  // pinned raw sources (not committed) and the documented extraction rule in
+  // PROVENANCE.md; ru hash-cap selection from the full raw source pools cannot be
+  // verified from committed rows alone.
   const fixtures = loadFixtureRows();
   for (const lang of languages) {
     const rows = fixtures[lang];
@@ -239,48 +254,30 @@ test("fixtures: committed-row hash ordering, dedupe and splits are uniform", () 
     const tuneLower = new Set(tune.map(row => row.input.toLowerCase()));
     for (const row of heldout) assert(!tuneLower.has(row.input.toLowerCase()), `${lang} disjoint lowercase inputs`);
     if (lang === "ru") {
-      // ru selects tune/heldout from separate source pools before the hash cap.
+      // ru's split is source-partitioned before hash selection; hash-cap selection
+      // from the full raw pools is not reproducible from committed rows alone.
       const tuneSources = new Set(sourcePartition.ruTune);
       const heldSources = new Set(sourcePartition.ruHeldout);
       const inSources = (row, allowed) => row.source.split("+").every(part => allowed.has(part));
       for (const row of tune) assert(inSources(row, tuneSources), `${lang} tune source ${row.source}`);
       for (const row of heldout) assert(inSources(row, heldSources), `${lang} heldout source ${row.source}`);
-      const tunePool = sourceRows.filter(row => inSources(row, tuneSources));
-      const heldPool = sourceRows.filter(row => inSources(row, heldSources));
-      assert.equal(tunePool.length + heldPool.length, sourceRows.length);
-      const tuneGroups = orderGroups(lang, tunePool);
-      const heldGroups = orderGroups(lang, heldPool);
-      // Whole hash-ordered groups fill up to 60 from each source pool.
-      for (const [pool, expected] of [[tuneGroups, tune], [heldGroups, heldout]]) {
-        assert.equal(pool.reduce((n, group) => n + group.length, 0), expected.length);
-        const picked = takeGroups(pool, 60);
-        assert.deepEqual(picked.map(row => row.input).sort(), expected.map(row => row.input).sort());
-        for (let i = 1; i < pool.length; i++) {
-          const previous = hashKey(lang, pool[i - 1][0]);
-          const current = hashKey(lang, pool[i][0]);
-          assert(previous <= current, `${lang} hash order`);
-        }
-      }
       continue;
     }
-    const expected = new Map();
-    const ordered = orderGroups(lang, sourceRows);
-    for (let i = 1; i < ordered.length; i++) {
-      const previous = hashKey(lang, ordered[i - 1][0]);
-      const current = hashKey(lang, ordered[i][0]);
-      assert(previous <= current, `${lang} hash order`);
-    }
-    const pickedTune = takeGroups(ordered, 60);
-    const used = new Set(pickedTune);
-    const remaining = ordered.filter(group => !group.every(row => used.has(row)));
-    const pickedHeldout = takeGroups(remaining, 60);
-    for (const row of pickedTune) expected.set(row, "tune");
-    for (const row of pickedHeldout) expected.set(row, "heldout");
+    const { expected, tune: pickedTune, heldout: pickedHeldout } = reproduceHashSplit(lang, sourceRows);
     assert.equal(pickedTune.length + pickedHeldout.length, sourceRows.length, `${lang} all source rows reproduced`);
     for (const row of sourceRows) {
       assert.equal(expected.get(row), row.split, `${lang}:${row.input} ${row.split}`);
     }
   }
+});
+
+test("probe: hash split reproduction distinguishes tune and heldout labels", () => {
+  const rows = ["alpha", "beta", "gamma", "delta"].map(input => ({ lang: "en", input, split: "tune" }));
+  const { expected, tune, heldout } = reproduceHashSplit("en", rows, 2);
+  assert.equal(tune.length, 2);
+  assert.equal(heldout.length, 2);
+  for (const row of tune) assert.notEqual(expected.get(row), "heldout");
+  for (const row of heldout) assert.notEqual(expected.get(row), "tune");
 });
 
 test("provenance: pinned hashes, licenses, fixture digests and separate notice are recorded", () => {
