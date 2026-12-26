@@ -149,6 +149,7 @@ async def run(root):
             await focus(popup, "automatic")
             assert await evaluate(popup, "!document.querySelector('#run')")
             await evaluate(popup, "document.querySelector('#ai-preview').focus()")
+            await focus(popup, "agent-toggle")
             await focus(popup, "options")
             await key(popup, "Enter")
             await target("options.html")

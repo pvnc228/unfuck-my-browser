@@ -1,10 +1,12 @@
 import { siteRules, presets } from "./presets.js";
 import { normalizeHost, parseDomainLines } from "./packs.js";
 import { setLanguage, t } from "./messages.js";
-import init, { admits, mask, completion, pause } from "./generated/umb_wasm.js";
+import init, { admits, mask, completion, pause, agent_prompt } from "./generated/umb_wasm.js";
 import { endpoint, generate, type Provider } from "./providers.js";
 import { address } from "./settings.js";
 import { check, modelAccess, serialize } from "./vault.js";
+import { MAX_CLOSE_TABS, MAX_REQUEST, parseProposal, resolvePlan, samePlan, tabTarget,
+  type Plan, type Proposal } from "./agent.js";
 
 import { admit, currentLedger, validateLimits, type Ledger, type Limits } from "./budget.js";
 
@@ -45,7 +47,8 @@ async function source() {
   if (!url || tab.id === undefined || tab.status !== "complete") throw Error();
   const parsed = new URL(url);
   if (parsed.username || parsed.password || parsed.hostname.endsWith(".")) throw Error();
-  return { id: tab.id, url, host: parsed.hostname };
+  return { id: tab.id, url, host: parsed.hostname, windowId: tab.windowId,
+    title: typeof tab.title === "string" ? tab.title : "" };
 }
 
 let preparing: Promise<void> | undefined;
@@ -251,12 +254,515 @@ function inline(port: chrome.runtime.Port) {
   });
 }
 
+type AgentActive = { id: number; url: string; host: string; title: string; windowId: number };
+type AgentPromptState = {
+  phase: "preview" | "sending" | "builtin";
+  request: string;
+  prompt: string;
+  active: AgentActive;
+  windowId: number;
+  signal: AbortSignal;
+  ticket: number;
+  destination?: URL;
+  config: Config;
+  operation?: AbortController;
+};
+type AgentPlanState = {
+  phase: "plan";
+  proposal: Proposal;
+  plan: Plan;
+  active: AgentActive;
+  windowId: number;
+  signal: AbortSignal;
+  ticket: number;
+  destination?: URL;
+  config: Config;
+};
+type AgentState = AgentPromptState | AgentPlanState;
+
+function agentPlanView(plan: Plan) {
+  if (plan.action === "open_tab") return { action: plan.action, url: plan.url, host: plan.host };
+  if (plan.action === "close_active_tab") {
+    return { action: plan.action, target: { title: plan.target.title, host: plan.target.host } };
+  }
+  if (plan.action === "close_tabs") {
+    return {
+      action: plan.action,
+      targets: plan.targets.map(target => ({ title: target.title, host: target.host }))
+    };
+  }
+  if (plan.action === "switch_tab") {
+    return {
+      action: plan.action,
+      target: { title: plan.target.title, host: plan.target.host },
+      noop: plan.noop
+    };
+  }
+  return { action: "none" };
+}
+
+function agent(port: chrome.runtime.Port) {
+  const sender = port.sender;
+  const popupUrl = chrome.runtime.getURL("popup.html");
+  if (sender?.id !== chrome.runtime.id || sender.url !== popupUrl || sender.tab?.incognito ||
+      (sender.origin !== undefined && sender.origin !== new URL(popupUrl).origin) ||
+      (sender.frameId ?? 0) !== 0) return port.disconnect();
+
+  const lifetime = new AbortController();
+  let state: AgentState | undefined;
+  let operation: AbortController | undefined;
+  let generation = 0;
+  let replied = false;
+
+  function reply(value: unknown) {
+    if (lifetime.signal.aborted) return;
+    replied = true;
+    try { port.postMessage(value); } catch { lifetime.abort(); }
+  }
+
+  function clearState() {
+    state = undefined;
+    operation?.abort();
+    operation = undefined;
+    generation++;
+  }
+
+  function fail() {
+    clearState();
+    if (!replied) reply({ error: true });
+  }
+
+  function expired(ticket: number, signal: AbortSignal) {
+    if (!signal.aborted) return undefined;
+    try { check(ticket); return "stale" as const; } catch { return "locked" as const; }
+  }
+
+  function guard(current: AgentPromptState | AgentPlanState, ticket: number) {
+    current.signal.addEventListener("abort", () => {
+      if (state !== current) return;
+      state = undefined;
+      operation?.abort();
+      operation = undefined;
+      generation++;
+      reply({ reason: expired(ticket, current.signal) ?? "stale" });
+    }, { once: true, signal: lifetime.signal });
+  }
+
+  function watchedIds(current: AgentState) {
+    const ids = new Set<number>([current.active.id]);
+    if (current.phase === "plan") {
+      if (current.plan.action === "close_active_tab" || current.plan.action === "switch_tab") {
+        ids.add(current.plan.target.id);
+      } else if (current.plan.action === "close_tabs") {
+        for (const target of current.plan.targets) ids.add(target.id);
+      }
+    }
+    return ids;
+  }
+
+  function staleNow() {
+    if (!state) return;
+    clearState();
+    reply({ reason: "stale" });
+  }
+
+  const onActivated = (info: chrome.tabs.OnActivatedInfo) => {
+    const current = state;
+    if (!current || current.windowId !== info.windowId || info.tabId === current.active.id) return;
+    staleNow();
+  };
+  const onRemoved = (tabId: number) => {
+    const current = state;
+    if (!current || !watchedIds(current).has(tabId)) return;
+    staleNow();
+  };
+  const onUpdated = (tabId: number, change: chrome.tabs.OnUpdatedInfo) => {
+    if (change.url === undefined && change.title === undefined && change.pinned === undefined) return;
+    const current = state;
+    if (!current || !watchedIds(current).has(tabId)) return;
+    staleNow();
+  };
+  const onPermissionsRemoved = (removed: chrome.permissions.Permissions) => {
+    const current = state;
+    if (!current || !current.destination) return;
+    const origin = current.destination.protocol + "//" + current.destination.hostname + "/*";
+    if (!removed.origins?.includes(origin)) return;
+    clearState();
+    reply({ reason: "denied" });
+  };
+  chrome.tabs.onActivated.addListener(onActivated);
+  chrome.tabs.onRemoved.addListener(onRemoved);
+  chrome.tabs.onUpdated.addListener(onUpdated);
+  chrome.permissions.onRemoved.addListener(onPermissionsRemoved);
+
+  function cleanup() {
+    state = undefined;
+    operation?.abort();
+    operation = undefined;
+    generation++;
+    lifetime.abort();
+    chrome.tabs.onActivated.removeListener(onActivated);
+    chrome.tabs.onRemoved.removeListener(onRemoved);
+    chrome.tabs.onUpdated.removeListener(onUpdated);
+    chrome.permissions.onRemoved.removeListener(onPermissionsRemoved);
+  }
+  port.onDisconnect.addListener(cleanup);
+
+  async function activeSource(): Promise<AgentActive> {
+    const current = await source();
+    return { id: current.id, url: current.url, host: current.host, title: current.title,
+      windowId: current.windowId };
+  }
+
+  async function previewAgent(ticket: number, id: number, request: unknown) {
+    if (lifetime.signal.aborted || id !== generation) return;
+    if (typeof request !== "string" || !request.isWellFormed() || request.length > MAX_REQUEST) {
+      return reply({ reason: "request" });
+    }
+    await init();
+    if (lifetime.signal.aborted || id !== generation) return;
+    const prompt = agent_prompt(request);
+    const masked = mask(request);
+    if (!prompt || masked === undefined) return reply({ reason: "request" });
+    const access = await modelAccess(ticket).catch(error => {
+      if (error instanceof Error && ["Locked", "No vault"].includes(error.message)) return undefined;
+      throw error;
+    });
+    if (lifetime.signal.aborted || id !== generation) return;
+    if (!access) return reply({ reason: "locked" });
+    const { value, signal } = access;
+    const dead = expired(ticket, signal);
+    if (dead) return reply({ reason: dead });
+    const config: Config = value ?? offline;
+    if (config.mode === "off") return reply({ reason: "denied" });
+    const destination = config.kind === "builtin" ? undefined : endpoint(config);
+    if (!await permitted(destination)) {
+      if (lifetime.signal.aborted || id !== generation) return;
+      return reply({ reason: "denied" });
+    }
+    if (lifetime.signal.aborted || id !== generation) return;
+    if (signal.aborted) return reply({ reason: expired(ticket, signal) ?? "stale" });
+    let active: AgentActive;
+    try { active = await activeSource(); } catch {
+      if (lifetime.signal.aborted || id !== generation) return;
+      return reply({ reason: "page" });
+    }
+    if (lifetime.signal.aborted || id !== generation) return;
+    if (!admits(config.mode, active.host, config.sites)) return reply({ reason: "denied" });
+    if (config.key && (request.includes(config.key) || prompt.includes(config.key))) {
+      return reply({ reason: "key" });
+    }
+    try { check(ticket); } catch {
+      if (lifetime.signal.aborted || id !== generation) return;
+      return reply({ reason: "locked" });
+    }
+    const deadFinal = expired(ticket, signal);
+    if (deadFinal) return reply({ reason: deadFinal });
+    if (lifetime.signal.aborted || id !== generation) return;
+    const next: AgentPromptState = {
+      phase: "preview", request, prompt, active, windowId: active.windowId, signal, ticket,
+      destination, config
+    };
+    state = next;
+    guard(next, ticket);
+    reply({
+      preview: {
+        text: masked, host: active.host, target: destination?.href ?? "Chrome",
+        model: config.model, builtin: !destination, masked: masked.includes("[REDACTED]")
+      }
+    });
+  }
+
+  async function sendAgent(ticket: number, msg: any) {
+    const current = state;
+    if (!current || current.phase !== "preview") return reply({ reason: "stale" });
+    if (lifetime.signal.aborted) return;
+    const access = await modelAccess(ticket).catch(error => {
+      if (error instanceof Error && ["Locked", "No vault"].includes(error.message)) return undefined;
+      throw error;
+    });
+    if (state !== current) return;
+    if (!access) { clearState(); return reply({ reason: "locked" }); }
+    const { value, signal } = access;
+    const dead = expired(ticket, signal);
+    if (dead) { clearState(); return reply({ reason: dead }); }
+    if (signal !== current.signal || !value) { clearState(); return reply({ reason: "stale" }); }
+    const config: Config = value;
+    if (config.mode === "off") { clearState(); return reply({ reason: "denied" }); }
+    const destination = config.kind === "builtin" ? undefined : endpoint(config);
+    if (!await permitted(destination)) {
+      if (state !== current) return;
+      clearState();
+      return reply({ reason: "denied" });
+    }
+    if (state !== current) return;
+    let active: AgentActive;
+    try { active = await activeSource(); } catch {
+      if (state !== current) return;
+      clearState();
+      return reply({ reason: "page" });
+    }
+    if (state !== current) return;
+    if (active.id !== current.active.id || active.url !== current.active.url ||
+        active.windowId !== current.windowId) {
+      clearState();
+      return reply({ reason: "stale" });
+    }
+    if (!admits(config.mode, active.host, config.sites)) {
+      clearState();
+      return reply({ reason: "denied" });
+    }
+    if (config.key && (current.request.includes(config.key) || current.prompt.includes(config.key))) {
+      clearState();
+      return reply({ reason: "key" });
+    }
+    try { check(ticket); } catch { clearState(); return reply({ reason: "locked" }); }
+    const deadFinal = expired(ticket, signal);
+    if (deadFinal) { clearState(); return reply({ reason: deadFinal }); }
+    const settle = await reserve(ticket, config);
+    if (state !== current) return;
+    if (typeof settle === "string") { clearState(); return reply({ limit: settle }); }
+    let failure: string | undefined;
+    try {
+      if (!await permitted(destination)) failure = "denied";
+      else {
+        const currentActive = await activeSource();
+        if (currentActive.id !== current.active.id || currentActive.url !== current.active.url ||
+            currentActive.windowId !== current.windowId) failure = "stale";
+        else if (!admits(config.mode, currentActive.host, config.sites)) failure = "denied";
+        else {
+          check(ticket);
+          const late = expired(ticket, signal);
+          if (late) failure = late;
+        }
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      failure = message === "Locked" ? "locked" : message === "stale" ? "stale" :
+        message === "denied" ? "denied" : "failed";
+    }
+    if (failure) {
+      try { await modelAccess(ticket, config, true); }
+      catch { /* Keep the reservation on lock or write failure. */ }
+      if (state !== current) return;
+      clearState();
+      return reply({ reason: failure });
+    }
+    if (state !== current) return;
+    operation?.abort();
+    const op = new AbortController();
+    operation = op;
+    const next: AgentPromptState = {
+      ...current, phase: destination ? "sending" : "builtin", active, destination, config, operation: op
+    };
+    state = next;
+    guard(next, ticket);
+    if (!destination) {
+      reply({ prompt: current.prompt, model: config.model });
+      return;
+    }
+    const abort = AbortSignal.any([signal, lifetime.signal, op.signal, AbortSignal.timeout(25000)]);
+    void requestModel(config, current.prompt, abort, settle).then(result => {
+      if (state !== next || lifetime.signal.aborted || signal.aborted || op.signal.aborted) return;
+      serialize(async nextTicket => {
+        if (state !== next) return;
+        await completeAgent(nextTicket, next, result);
+      }, fail);
+    }, () => {
+      if (state !== next) return;
+      clearState();
+      reply({ error: true });
+    });
+  }
+
+  async function completeAgent(ticket: number, current: AgentPromptState, raw: unknown) {
+    if (state !== current) return;
+    if (lifetime.signal.aborted) return;
+    const dead = expired(ticket, current.signal);
+    if (dead) { clearState(); return reply({ reason: dead }); }
+    const proposal = parseProposal(raw);
+    if (!proposal) { clearState(); return reply({ reason: "invalid" }); }
+    if (proposal.action === "none") { clearState(); return reply({ none: true }); }
+    let active: AgentActive;
+    try { active = await activeSource(); } catch {
+      if (state !== current) return;
+      clearState();
+      return reply({ reason: "page" });
+    }
+    if (state !== current) return;
+    if (active.id !== current.active.id || active.url !== current.active.url ||
+        active.windowId !== current.windowId) {
+      clearState();
+      return reply({ reason: "stale" });
+    }
+    if (!admits(current.config.mode, active.host, current.config.sites)) {
+      clearState();
+      return reply({ reason: "denied" });
+    }
+    if (current.destination && !await permitted(current.destination)) {
+      if (state !== current) return;
+      clearState();
+      return reply({ reason: "denied" });
+    }
+    if (state !== current) return;
+    const deadAgain = expired(ticket, current.signal);
+    if (deadAgain) { clearState(); return reply({ reason: deadAgain }); }
+    let tabs: chrome.tabs.Tab[];
+    try { tabs = await chrome.tabs.query({ windowId: current.windowId }); } catch {
+      if (state !== current) return;
+      clearState();
+      return reply({ reason: "stale" });
+    }
+    if (state !== current) return;
+    const deadTabs = expired(ticket, current.signal);
+    if (deadTabs) { clearState(); return reply({ reason: deadTabs }); }
+    const resolved = resolvePlan(proposal, tabs, current.windowId);
+    if ("reason" in resolved) {
+      clearState();
+      return reply({ reason: resolved.reason });
+    }
+    if (resolved.plan.action === "none") { clearState(); return reply({ none: true }); }
+    const next: AgentPlanState = {
+      phase: "plan", proposal, plan: resolved.plan, active, windowId: current.windowId,
+      signal: current.signal, ticket, destination: current.destination, config: current.config
+    };
+    state = next;
+    operation = undefined;
+    guard(next, ticket);
+    reply({ plan: agentPlanView(resolved.plan) });
+  }
+
+  async function resultAgent(ticket: number, msg: any) {
+    const current = state;
+    if (!current || current.phase !== "builtin") return reply({ reason: "stale" });
+    if (lifetime.signal.aborted) return;
+    await completeAgent(ticket, current, msg.result);
+  }
+
+  async function runAgent(ticket: number, _msg: unknown) {
+    const current = state;
+    if (!current || current.phase !== "plan") return reply({ reason: "stale" });
+    state = undefined;
+    operation = undefined;
+    generation++;
+    const access = await modelAccess(ticket).catch(error => {
+      if (error instanceof Error && ["Locked", "No vault"].includes(error.message)) return undefined;
+      throw error;
+    });
+    if (lifetime.signal.aborted) return;
+    if (!access) return reply({ reason: "locked" });
+    const { value, signal } = access;
+    const dead = expired(ticket, signal);
+    if (dead) return reply({ reason: dead });
+    if (signal !== current.signal || !value) return reply({ reason: "stale" });
+    const config: Config = value;
+    if (config.mode === "off") return reply({ reason: "denied" });
+    const destination = config.kind === "builtin" ? undefined : endpoint(config);
+    if (!await permitted(destination)) {
+      if (lifetime.signal.aborted) return;
+      return reply({ reason: "denied" });
+    }
+    let active: AgentActive;
+    try { active = await activeSource(); } catch {
+      if (lifetime.signal.aborted) return;
+      return reply({ reason: "page" });
+    }
+    if (lifetime.signal.aborted) return;
+    const deadActive = expired(ticket, signal);
+    if (deadActive) return reply({ reason: deadActive });
+    if (active.id !== current.active.id || active.url !== current.active.url ||
+        active.windowId !== current.windowId) return reply({ reason: "stale" });
+    if (!admits(config.mode, active.host, config.sites)) return reply({ reason: "denied" });
+    let tabs: chrome.tabs.Tab[];
+    try { tabs = await chrome.tabs.query({ windowId: current.windowId }); } catch {
+      if (lifetime.signal.aborted) return;
+      return reply({ reason: "stale" });
+    }
+    if (lifetime.signal.aborted) return;
+    const deadTabs = expired(ticket, signal);
+    if (deadTabs) return reply({ reason: deadTabs });
+    const activeTab = tabs.find(tab => tab.active === true);
+    const activeTarget = tabTarget(activeTab);
+    if (!activeTarget || activeTarget.id !== current.active.id || activeTarget.url !== current.active.url ||
+        activeTarget.title !== current.active.title) return reply({ reason: "stale" });
+    const resolved = resolvePlan(current.proposal, tabs, current.windowId);
+    if ("reason" in resolved || !samePlan(resolved.plan, current.plan)) {
+      return reply({ reason: "stale" });
+    }
+    try { check(ticket); } catch { return reply({ reason: "locked" }); }
+    const deadFinal = expired(ticket, signal);
+    if (deadFinal) return reply({ reason: deadFinal });
+    if (lifetime.signal.aborted) return;
+    try {
+      const plan = resolved.plan;
+      if (plan.action === "open_tab") {
+        await chrome.tabs.create({ windowId: current.windowId, url: plan.url, active: true });
+        return reply({ done: { action: "open_tab", url: plan.url, host: plan.host } });
+      }
+      if (plan.action === "close_active_tab") {
+        await chrome.tabs.remove(plan.target.id);
+        return reply({ done: { action: "close_active_tab", title: plan.target.title, host: plan.target.host } });
+      }
+      if (plan.action === "close_tabs") {
+        if (plan.targets.length < 1 || plan.targets.length > MAX_CLOSE_TABS) throw Error();
+        await chrome.tabs.remove(plan.targets.map(target => target.id));
+        return reply({ done: { action: "close_tabs", count: plan.targets.length } });
+      }
+      if (plan.action === "switch_tab") {
+        if (plan.target.active) {
+          return reply({ done: { action: "switch_tab", title: plan.target.title,
+            host: plan.target.host, noop: true } });
+        }
+        await chrome.tabs.update(plan.target.id, { active: true });
+        return reply({ done: { action: "switch_tab", title: plan.target.title,
+          host: plan.target.host, noop: false } });
+      }
+      return reply({ reason: "invalid" });
+    } catch {
+      return reply({ reason: "action" });
+    }
+  }
+
+  port.onMessage.addListener(msg => {
+    replied = false;
+    if (!msg || typeof msg !== "object") return fail();
+    if (msg.action === "cancel") {
+      const had = !!state;
+      clearState();
+      if (had) reply({ cancelled: true });
+      return;
+    }
+    if (msg.action === "preview") {
+      const id = ++generation;
+      operation?.abort();
+      operation = undefined;
+      state = undefined;
+      serialize(async ticket => { await previewAgent(ticket, id, msg.request); }, fail);
+      return;
+    }
+    if (msg.action === "send") {
+      serialize(async ticket => { await sendAgent(ticket, msg); }, fail);
+      return;
+    }
+    if (msg.action === "run") {
+      serialize(async ticket => { await runAgent(ticket, msg); }, fail);
+      return;
+    }
+    if (msg.action === "result") {
+      serialize(async ticket => { await resultAgent(ticket, msg); }, fail);
+      return;
+    }
+    fail();
+  });
+}
+
 type Approval = { completion: boolean; id: number; url: string; field: string; digest: string; signal: AbortSignal };
 
 chrome.runtime.onConnect.addListener(port => {
   const sender = port.sender;
   if (port.name === "completion") return inline(port);
   if (port.name === "prepare-model") return prepare(port);
+  if (port.name === "agent") return agent(port);
   const popup = sender?.url === chrome.runtime.getURL("popup.html");
   if (port.name !== "models" || sender?.id !== chrome.runtime.id || sender.tab?.incognito ||
       (!popup && (sender.url !== chrome.runtime.getURL("options.html") || sender.frameId !== 0))) return;

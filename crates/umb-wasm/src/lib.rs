@@ -97,6 +97,26 @@ pub fn completion(
 }
 
 #[wasm_bindgen]
+pub fn agent_prompt(request: &str) -> Option<String> {
+    umb_core::agent::prompt(request)
+}
+
+#[wasm_bindgen]
+pub fn agent_action(action: &str) -> bool {
+    umb_core::agent::action(action)
+}
+
+#[wasm_bindgen]
+pub fn agent_query(query: &str) -> bool {
+    umb_core::agent::query(query)
+}
+
+#[wasm_bindgen]
+pub fn agent_url(url: &str) -> bool {
+    umb_core::agent::url(url)
+}
+
+#[wasm_bindgen]
 pub fn charge(
     input: u32,
     output: u32,

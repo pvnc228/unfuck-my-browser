@@ -74,8 +74,8 @@ button::before {
   content: ""; position: absolute; inset: 0 9px; transform: skewX(-22deg); z-index: -1;
   background: #343e25;
 }
-button:is(:hover, #options, #open-vault, #ai-save, #ai-send, #vault-unlock, #vault-setup, form button) { color: var(--bg); }
-button:is(:hover, #options, #open-vault, #ai-save, #ai-send, #vault-unlock, #vault-setup, form button)::before { background: var(--lime); }
+button:is(:hover, #options, #open-vault, #ai-save, #ai-send, #vault-unlock, #vault-setup, #agent-preview, #agent-send, #agent-run, form button) { color: var(--bg); }
+button:is(:hover, #options, #open-vault, #ai-save, #ai-send, #vault-unlock, #vault-setup, #agent-preview, #agent-send, #agent-run, form button)::before { background: var(--lime); }
 button:disabled, button[aria-disabled] { opacity: .6; cursor: default; }
 fieldset, form { min-width: 0; margin: 14px 0; border: 1px solid var(--line); padding: 12px; }
 legend { font-weight: 600; }
@@ -98,6 +98,23 @@ ul, ol { padding-left: 20px; }
 .popup #vault > div { max-width: 100%; }
 #model-popup pre { white-space: pre-wrap; max-height: 12em; overflow: auto; unicode-bidi: plaintext; }
 #model-popup > button { padding: 5px 18px; }
+#agent { border-top: 1px solid var(--line); padding: 7px 18px; min-width: 0; }
+#agent:not([open]) > :not(summary) { display: none !important; }
+#agent[open] { padding-bottom: 12px; }
+#agent summary { padding: 4px 0; }
+#agent-request { width: 100%; }
+#agent-preview-text {
+  white-space: pre-wrap; max-height: 10em; overflow: auto; unicode-bidi: plaintext;
+  background: var(--bg); border: 1px solid var(--line); padding: 8px; margin: 8px 0;
+}
+#agent-plan {
+  margin: 8px 0; padding: 8px 10px; min-width: 0;
+  background: var(--raised); border-left: 3px solid var(--lime);
+}
+#agent-plan ul { margin: 6px 0; }
+#agent-plan li { margin-block: 4px; }
+#agent-plan .agent-warning { color: #ffaba5; }
+#agent > button { padding: 5px 18px; }
 .popup footer { padding: 10px 18px 16px; }
 .options { padding: clamp(12px,3vw,40px); }
 .options main {

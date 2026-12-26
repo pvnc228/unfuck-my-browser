@@ -1,5 +1,6 @@
 import { savePreferences } from "./portability.js";
 import { modelPopup } from "./model-panel.js";
+import { agentPanel } from "./agent-panel.js";
 import { vaultPanel } from "./vault-panel.js";
 import { address, keys, settings } from "./settings.js";
 import { check } from "./client.js";
@@ -220,6 +221,8 @@ async function initialize() {
     cleanupPanel();
     input("site-access").onclick = () => chrome.tabs.create({ url: "options.html#models" });
     modelPopup(input("model-popup"));
+    const agent = document.querySelector<HTMLElement>("#agent");
+    if (agent) agentPanel(agent);
   } else {
     window.addEventListener("scroll", highlight, { passive: true });
   }

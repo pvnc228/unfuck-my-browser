@@ -36,6 +36,17 @@
       <button id="ai-send" hidden>Отправить как показано</button>
       <button id="ai-cancel" hidden>Отмена</button>
     </section>
+    <details id="agent">
+      <summary id="agent-toggle"></summary>
+      <label><span id="agent-label"></span><input id="agent-request" type="text" maxlength="1024" autocomplete="off" spellcheck="false"></label>
+      <button id="agent-preview" type="button"></button>
+      <p id="agent-status" role="status" tabindex="-1"></p>
+      <pre id="agent-preview-text"></pre>
+      <div id="agent-plan" hidden></div>
+      <button id="agent-send" type="button" hidden></button>
+      <button id="agent-run" type="button" hidden></button>
+      <button id="agent-cancel" type="button" hidden></button>
+    </details>
     <footer><button id="options">Настройки</button></footer>
   </main>
 </body>
