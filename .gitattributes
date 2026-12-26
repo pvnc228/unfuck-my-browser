@@ -19,3 +19,4 @@ crates/umb-core/common.txt text eol=lf
 tests/fixtures/typing/* text eol=lf
 tests/fixtures/typing-context/* text eol=lf
 tests/fixtures/typing-fresh/* text eol=lf
+tests/fixtures/typing-context-real/* text eol=lf
