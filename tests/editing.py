@@ -1,5 +1,7 @@
 """Exercise the unpacked content script on intercepted HTTPS pages."""
 
+import asyncio
+
 async def check_editing(ctx, options, stop_worker):
     page = await ctx.new_page()
     page.set_default_timeout(4000)
@@ -223,6 +225,7 @@ async def check_editing(ctx, options, stop_worker):
             arg=value,
         )
         await page.bring_to_front()
+        await page.wait_for_timeout(100)
 
     await mode("tab")
     await candidates_setting(True)
@@ -471,6 +474,176 @@ async def check_editing(ctx, options, stop_worker):
     await box.wait_for(state="detached")
     await page.set_viewport_size({"width": 1280, "height": 720})
 
+    async def reset_field(selector):
+        field = page.locator(selector)
+        if selector == "#d":
+            await field.evaluate("""e => {
+                e.textContent = '';
+                e.focus();
+                const range = document.createRange();
+                range.selectNodeContents(e);
+                range.collapse(false);
+                const selection = getSelection();
+                selection.removeAllRanges();
+                selection.addRange(range);
+            }""")
+        else:
+            await field.fill("")
+            await field.focus()
+
+    async def field_state(selector):
+        return await page.locator(selector).evaluate("""e => e.isContentEditable ?
+            [e.textContent.replaceAll('\u00a0',' '),getSelection().anchorOffset,getSelection().focusOffset] :
+            [e.value,e.selectionStart,e.selectionEnd]""")
+
+    async def type_space(selector, word):
+        await reset_field(selector)
+        await page.keyboard.type(word)
+        await page.keyboard.press("Space")
+
+    # Short-baseline regression: candidates off and on both default to usa.
+    await candidates_setting(False)
+    assert not await options.locator("#candidates").is_checked()
+    await type_space("#a", "usaa")
+    single = page.locator("html > div[data-umb-correction]:not([role=listbox])")
+    await single.wait_for()
+    assert await box.count() == 0
+    await page.keyboard.press("Tab")
+    assert await a.input_value() == "usa "
+    await page.keyboard.press("Control+z")
+    assert await a.input_value() == "usaa "
+
+    await candidates_setting(True)
+    await type_space("#a", "usaa")
+    await box.wait_for()
+    items = box.locator("[role=option]")
+    assert await items.all_text_contents() == ["usa", "usaba", "usad", "usada", "usai"]
+    assert await items.nth(0).get_attribute("aria-selected") == "true"
+    assert await a.get_attribute("aria-activedescendant") == await items.nth(0).get_attribute("id")
+    assert await a.evaluate("e => [e.selectionStart, e.selectionEnd]") == [5, 5]
+    await page.keyboard.press("Tab")
+    assert await a.input_value() == "usa "
+    await page.keyboard.press("Control+z")
+    assert await a.input_value() == "usaa "
+
+    await type_space("#a", "usaa")
+    await box.wait_for()
+    items = box.locator("[role=option]")
+    await page.keyboard.press("ArrowDown")
+    assert await items.nth(1).get_attribute("aria-selected") == "true"
+    assert await a.get_attribute("aria-activedescendant") == await items.nth(1).get_attribute("id")
+    await page.keyboard.press("Tab")
+    assert await a.input_value() == "usaba "
+    await page.keyboard.press("Control+z")
+    assert await a.input_value() == "usaa "
+
+    await type_space("#a", "usaa")
+    await box.wait_for()
+    await page.keyboard.press("Escape")
+    await box.wait_for(state="detached")
+    assert await a.input_value() == "usaa "
+    for attr in attribute_names:
+        assert await a.get_attribute(attr) is None, attr
+    await page.keyboard.press("Tab")
+    assert await page.evaluate("document.activeElement.id") == "b"
+    await a.focus()
+
+    for selector, expected in [("#b", "textarea"), ("#d", "contenteditable")]:
+        await type_space(selector, "usaa")
+        await box.wait_for()
+        items = box.locator("[role=option]")
+        assert (await items.all_text_contents())[0] == "usa", selector
+        assert await items.nth(0).get_attribute("aria-selected") == "true", selector
+        await page.keyboard.press("Tab")
+        assert (await field_state(selector)) == ["usa ", 4, 4], selector
+        await page.keyboard.press("Control+z")
+        assert (await field_state(selector)) == ["usaa ", 5, 5], selector
+
+    # Short baseline plus exactly one alternative.
+    await type_space("#a", "oooh")
+    await box.wait_for()
+    items = box.locator("[role=option]")
+    assert await items.all_text_contents() == ["ooh", "pooh"]
+    assert await items.nth(0).get_attribute("aria-selected") == "true"
+    await page.keyboard.press("ArrowDown")
+    assert await items.nth(1).get_attribute("aria-selected") == "true"
+    await page.keyboard.press("Escape")
+    await box.wait_for(state="detached")
+    assert await a.input_value() == "oooh "
+    await type_space("#a", "oooh")
+    await box.wait_for()
+    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press("Tab")
+    assert await a.input_value() == "pooh "
+    await page.keyboard.press("Control+z")
+    assert await a.input_value() == "oooh "
+    await type_space("#a", "oooh")
+    await box.wait_for()
+    await page.keyboard.press("Tab")
+    assert await a.input_value() == "ooh "
+
+    await candidates_setting(False)
+    await type_space("#a", "oooh")
+    await single.wait_for()
+    await page.keyboard.press("Tab")
+    assert await a.input_value() == "ooh "
+    await page.keyboard.press("Control+z")
+    assert await a.input_value() == "oooh "
+    await candidates_setting(True)
+
+    # Ordinary longer words keep their existing list/default behavior.
+    await type_space("#a", "helo")
+    await box.wait_for()
+    items = box.locator("[role=option]")
+    assert await items.nth(0).text_content() == "hello"
+    assert await items.nth(0).get_attribute("aria-selected") == "true"
+    await page.keyboard.press("Tab")
+    assert await a.input_value() == "hello "
+    await page.keyboard.press("Control+z")
+    assert await a.input_value() == "helo "
+
+    # Three-letter input still cannot trigger ordinary correction.
+    await reset_field("#a")
+    await page.keyboard.type("usa")
+    await page.keyboard.press("Space")
+    await page.wait_for_timeout(250)
+    assert await a.input_value() == "usa "
+    assert await page.locator("[data-umb-correction]").count() == 0
+
+    # Delayed replies are discarded after Escape or a field change.
+    worker = next(iter(ctx.service_workers), None) or await ctx.wait_for_event("serviceworker", timeout=5000)
+
+    async def busy_worker():
+        return asyncio.create_task(worker.evaluate("""() => new Promise(resolve => {
+            const end = performance.now() + 700;
+            while (performance.now() < end) {}
+            resolve(true);
+        })"""))
+
+    await reset_field("#a")
+    busy = await busy_worker()
+    await asyncio.sleep(0.06)
+    await page.keyboard.type("usaa")
+    await page.keyboard.press("Space")
+    await page.keyboard.press("Escape")
+    await busy
+    await page.wait_for_timeout(450)
+    assert await a.input_value() == "usaa "
+    assert await page.locator("[data-umb-correction]").count() == 0
+
+    await reset_field("#a")
+    busy = await busy_worker()
+    await asyncio.sleep(0.06)
+    await page.keyboard.type("usaa")
+    await page.keyboard.press("Space")
+    await a.evaluate("e => e.value = 'usaa x'")
+    await busy
+    await page.wait_for_timeout(450)
+    assert await a.input_value() == "usaa x"
+    assert await page.locator("[data-umb-correction]").count() == 0
+    await reset_field("#a")
+    print("P20.3: short-baseline default/list/Tab/undo/arrows/Escape, fields, auto, stale and disabled", flush=True)
+
     await mode("auto")
     await a.fill("")
     await a.focus()
@@ -484,6 +657,17 @@ async def check_editing(ctx, options, stop_worker):
     assert await a.input_value() == "helo "
     await page.keyboard.press("Escape")
     await box.wait_for(state="detached")
+    await a.fill("")
+    await page.keyboard.type("usaa ")
+    await box.wait_for()
+    items = box.locator("[role=option]")
+    assert await items.nth(0).text_content() == "usa"
+    assert await items.nth(0).get_attribute("aria-selected") == "true"
+    assert await a.input_value() == "usaa "
+    await page.keyboard.press("Tab")
+    assert await a.input_value() == "usa "
+    await page.keyboard.press("Control+z")
+    assert await a.input_value() == "usaa "
     await mode("tab")
     await a.fill("")
     await a.focus()

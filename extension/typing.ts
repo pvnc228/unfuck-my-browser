@@ -832,12 +832,12 @@
     const request = revision;
     try {
       const response = await chrome.runtime.sendMessage({ type: "correct", word, accent: shortcut ? true : undefined });
-      const list: string[] = Array.isArray(response?.candidates)
-        ? [...new Set<string>((response.candidates as unknown[]).filter((value): value is string =>
-            typeof value === "string" && /^\p{L}{4,32}$/u.test(value)))].slice(0, 5)
-        : [];
-      const replacement = typeof response?.replacement === "string" ? response.replacement
-        : list.length ? list[0] : undefined;
+      const raw: unknown[] = Array.isArray(response?.candidates) ? response.candidates : [];
+      const baseline = typeof response?.replacement === "string" ? response.replacement : undefined;
+      const keepBaseline = !!baseline && raw[0] === baseline;
+      const list: string[] = [...new Set<string>(raw.filter((value): value is string =>
+        typeof value === "string" && (/^\p{L}{4,32}$/u.test(value) || (keepBaseline && value === baseline))))].slice(0, 5);
+      const replacement = baseline ?? (list.length ? list[0] : undefined);
       edit.proof = response?.proof;
       if (!replacement || request !== revision || !current(edit)) return;
       if (mode === "auto" && !response.manual) apply(edit, replacement);
