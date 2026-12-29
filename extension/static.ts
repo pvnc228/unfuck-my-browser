@@ -41,12 +41,19 @@ const translations: Record<string, readonly [string, string, string, string, str
     "Desactivado de forma predeterminada. Hasta cinco candidatos manuales: las flechas eligen, Tab inserta, Esc oculta, Ctrl+Z deshace.",
     "Disattivato per impostazione predefinita. Fino a cinque candidati manuali: le frecce scelgono, Tab inserisce, Esc nasconde, Ctrl+Z annulla."
   ],
-  "Проверка на устройстве · RU, EN, DE, FR, ES, IT. Раскладка EN ↔ RU. Esc скрывает подсказку, Ctrl+Z отменяет замену.": [
-    "On-device check · RU, EN, DE, FR, ES, IT. EN ↔ RU keyboard layout. Esc hides the suggestion, Ctrl+Z undoes the replacement.",
-    "Prüfung auf dem Gerät · RU, EN, DE, FR, ES, IT. Tastaturlayout EN ↔ RU. Esc blendet den Vorschlag aus, Strg+Z macht die Ersetzung rückgängig.",
-    "Vérification sur l'appareil · RU, EN, DE, FR, ES, IT. Disposition EN ↔ RU. Échap masque la suggestion, Ctrl+Z annule le remplacement.",
-    "Comprobación en el dispositivo · RU, EN, DE, FR, ES, IT. Distribución EN ↔ RU. Esc oculta la sugerencia, Ctrl+Z deshace el reemplazo.",
-    "Controllo sul dispositivo · RU, EN, DE, FR, ES, IT. Layout EN ↔ RU. Esc nasconde il suggerimento, Ctrl+Z annulla la sostituzione."
+  "Проверка работает без сети. Раскладка EN ↔ RU. После пробела нажмите Ctrl+Shift+. для варианта с диакритикой (schon → schön).": [
+    "Works offline. EN ↔ RU keyboard layout. After a space, press Ctrl+Shift+. for an accented spelling (schon → schön).",
+    "Funktioniert offline. Tastaturlayout EN ↔ RU. Nach einem Leerzeichen mit Strg+Umschalt+. eine Schreibweise mit Akzent oder Umlaut anfordern (schon → schön).",
+    "Fonctionne hors ligne. Clavier EN ↔ RU. Après une espace, appuyez sur Ctrl+Maj+. pour une variante avec signe diacritique (schon → schön).",
+    "Funciona sin conexión. Teclado EN ↔ RU. Después de un espacio, pulsa Ctrl+Mayús+. para ver una variante con diacríticos (schon → schön).",
+    "Funziona offline. Tastiera EN ↔ RU. Dopo uno spazio, premi Ctrl+Maiusc+. per una variante con segni diacritici (schon → schön)."
+  ],
+  "Локальная таблица выбора подсказок использует данные Tatoeba (снимок 26 декабря 2026): CC BY 2.0 FR и CC0. Исходные предложения не хранятся и не отправляются; сведения об авторах — в ATTRIBUTION.md и rerank.NOTICE.txt.": [
+    "The local suggestion-ranking table uses Tatoeba data (snapshot 26 December 2026): CC BY 2.0 FR and CC0. Source sentences are not stored or sent; contributor details are in ATTRIBUTION.md and rerank.NOTICE.txt.",
+    "Die lokale Tabelle zur Rangfolge der Vorschläge verwendet Tatoeba-Daten (Stand 26. Dezember 2026): CC BY 2.0 FR und CC0. Quellsätze werden weder gespeichert noch gesendet; Angaben zu den Mitwirkenden stehen in ATTRIBUTION.md und rerank.NOTICE.txt.",
+    "La table locale de classement des suggestions utilise des données Tatoeba (instantané du 26 décembre 2026) : CC BY 2.0 FR et CC0. Les phrases sources ne sont ni conservées ni envoyées ; les informations sur les contributeurs figurent dans ATTRIBUTION.md et rerank.NOTICE.txt.",
+    "La tabla local de clasificación de sugerencias usa datos de Tatoeba (instantánea del 26 de diciembre de 2026): CC BY 2.0 FR y CC0. Las frases originales no se guardan ni se envían; los datos de los colaboradores están en ATTRIBUTION.md y rerank.NOTICE.txt.",
+    "La tabella locale per l'ordine dei suggerimenti usa dati Tatoeba (istantanea del 26 dicembre 2026): CC BY 2.0 FR e CC0. Le frasi originali non vengono memorizzate né inviate; i dettagli sui contributori sono in ATTRIBUTION.md e rerank.NOTICE.txt."
   ],
   "Проверка ядра": ["Core check", "Kernprüfung", "Vérification du noyau", "Comprobación del núcleo", "Verifica del nucleo"],
   "Локально посчитаем символы в строке": ["Count the characters in the string locally", "Zeichen in der Zeichenfolge lokal zählen", "Compter localement les caractères de la chaîne", "Contar localmente los caracteres de la cadena", "Conta localmente i caratteri della stringa"],

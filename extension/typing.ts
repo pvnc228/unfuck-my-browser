@@ -17,6 +17,7 @@
   };
   let mode = "off";
   let language = "auto";
+  let candidates = false;
   let revision = 0;
   let composing = false;
   let pending: { edit: Edit; replacement: string; tip: HTMLElement; list?: SuggestionList } | undefined;
@@ -84,9 +85,14 @@
   }
   let changed = false;
   let languageChanged = false;
+  let candidatesChanged = false;
   chrome.storage.local.onChanged.addListener(changes => {
     if (changes.dictionaries) cancel(true);
-    if (changes.candidates) cancel(true);
+    if (changes.candidates) {
+      candidatesChanged = true;
+      candidates = changes.candidates.newValue === true;
+      cancel(true);
+    }
     if (changes.language) {
       languageChanged = true;
       language = typeof changes.language.newValue === "string" ? changes.language.newValue : "auto";
@@ -97,8 +103,9 @@
       configure(changes.mode.newValue ?? "tab");
     }
   });
-  chrome.storage.local.get({ mode: "tab", language: "auto" }).then(data => {
+  chrome.storage.local.get({ mode: "tab", language: "auto", candidates: false }).then(data => {
     if (!changed) configure(data.mode);
+    if (!candidatesChanged) candidates = data.candidates === true;
     if (!languageChanged && typeof data.language === "string") language = data.language;
   }).catch(() => configure("off"));
 
@@ -637,6 +644,11 @@
       box.append(item);
       return item;
     });
+    const keys = document.createElement("div");
+    keys.setAttribute("aria-hidden", "true");
+    keys.textContent = "↑ ↓  ·  Tab ✓  ·  Esc ×";
+    keys.style.cssText = "all:initial!important;display:block!important;padding:3px 4px 0!important;font:12px/18px Segoe UI,sans-serif!important;color:#bcbcc5!important;pointer-events:none!important;white-space:nowrap!important";
+    box.append(keys);
     const attributes = ["role", "aria-expanded", "aria-controls", "aria-activedescendant", "aria-autocomplete"];
     const saved = attributes.map(attr => ({
       attr, value: host.hasAttribute(attr) ? host.getAttribute(attr) : null,
@@ -793,9 +805,14 @@
     cancel();
     const last = undo;
     undo = undefined;
-    if (!(event instanceof InputEvent) || !event.isTrusted || event.isComposing ||
+    if (!(event instanceof InputEvent) || !event.isTrusted ||
         !(event.target instanceof HTMLElement)) { previousInput = undefined; return; }
     const host = event.target;
+    if (event.inputType !== "insertText" || event.isComposing ||
+        (event.data !== null && event.data.length > 1)) {
+      markContextUnsafe(host, event.inputType === "historyUndo" || event.inputType.startsWith("delete") ? 1 : 2);
+    }
+    if (event.isComposing) { previousInput = undefined; return; }
     if (event.inputType === "historyUndo" && last && current(last, true)) {
       previousInput = undefined;
       select(last.node, last.end, last.end);
@@ -811,6 +828,65 @@
     if (event.data?.trim() && document.hasFocus()) scheduleAuto(host, inputAt, interval);
     if (event.data === " " && allowed(host)) await checkWord(host);
   }, true);
+
+  const letterRun = /\p{L}[\p{L}\p{M}]*/gu;
+  const terminator = /[.!?…]["'”»)\]]*\s+/g;
+  const forbiddenChunk = /https?:\/\/|www\.|@|\d|[\\/]|\.[\p{L}]{2,}/iu;
+  // Unsafe input can contaminate both its own word and the next request's previous word.
+  const contextUnsafe = new WeakMap<HTMLElement, number>();
+  function markContextUnsafe(host: HTMLElement, count = 2) {
+    contextUnsafe.set(host, Math.max(contextUnsafe.get(host) ?? 0, count));
+  }
+  function scriptKind(token: string) {
+    let latin = 0, cyrillic = 0, other = 0;
+    for (const ch of token) {
+      if (!/\p{L}/u.test(ch)) continue;
+      if (/\p{Script=Latin}/u.test(ch)) latin++;
+      else if (/\p{Script=Cyrillic}/u.test(ch)) cyrillic++;
+      else other++;
+    }
+    if (other || (latin && cyrillic)) return "mixed";
+    if (latin) return "latin";
+    if (cyrillic) return "cyrillic";
+    return "other";
+  }
+  function usableContextToken(token: string) {
+    const nfc = token.normalize("NFC");
+    if (!/^\p{L}{1,32}$/u.test(nfc)) return;
+    const script = scriptKind(nfc);
+    if (script !== "latin" && script !== "cyrillic") return;
+    return nfc.toLowerCase();
+  }
+  // Bounded slice of the same field and sentence; matches the reference tokenizer,
+  // skipping a partial leading chunk and abstaining when no complete word remains.
+  function previousWord(value: string, start: number) {
+    if (start <= 0) return;
+    let from = Math.max(0, start - 512);
+    if (from > 0 && !/\s/.test(value[from - 1])) {
+      const cut = value.slice(from, start).search(/\s/);
+      if (cut < 0) return;
+      from += cut + 1;
+    }
+    let slice = value.slice(from, start);
+    const newline = Math.max(slice.lastIndexOf("\n"), slice.lastIndexOf("\r"));
+    if (newline >= 0) slice = slice.slice(newline + 1);
+    let last = 0;
+    terminator.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = terminator.exec(slice))) last = match.index + match[0].length;
+    slice = slice.slice(last);
+    let end = slice.length;
+    while (end > 0 && /\s/.test(slice[end - 1])) end--;
+    if (end === 0) return;
+    let begin = end;
+    while (begin > 0 && !/\s/.test(slice[begin - 1])) begin--;
+    const chunk = slice.slice(begin, end);
+    if (forbiddenChunk.test(chunk)) return;
+    let token: string | undefined;
+    for (const run of chunk.matchAll(letterRun)) token = run[0];
+    if (!token) return;
+    return usableContextToken(token);
+  }
 
   async function checkWord(host: HTMLElement, shortcut?: KeyboardEvent) {
     const pos = position(host);
@@ -828,10 +904,19 @@
       shortcut.stopImmediatePropagation();
       cancel();
     }
+    const unsafeContext = contextUnsafe.get(host) ?? 0;
+    const allowContext = candidates && !shortcut && unsafeContext === 0;
+    if (!shortcut && unsafeContext > 0) {
+      if (unsafeContext === 1) contextUnsafe.delete(host);
+      else contextUnsafe.set(host, unsafeContext - 1);
+    }
+    const prev = allowContext ? previousWord(value, start) : undefined;
     const edit: Edit = { host, node, start, end, snapshot: value };
     const request = revision;
     try {
-      const response = await chrome.runtime.sendMessage({ type: "correct", word, accent: shortcut ? true : undefined });
+      const message: Record<string, unknown> = { type: "correct", word, accent: shortcut ? true : undefined };
+      if (prev) message.prev = prev;
+      const response = await chrome.runtime.sendMessage(message);
       const raw: unknown[] = Array.isArray(response?.candidates) ? response.candidates : [];
       const baseline = typeof response?.replacement === "string" ? response.replacement : undefined;
       const keepBaseline = !!baseline && raw[0] === baseline;
@@ -929,8 +1014,14 @@
     } else cancel();
   }, true);
   window.addEventListener("keyup", () => { undoGesture = false; }, true);
-  window.addEventListener("compositionstart", () => { undo = undefined; composing = true; cancel(true); }, true);
-  window.addEventListener("compositionend", () => { composing = false; cancel(true); }, true);
+  window.addEventListener("compositionstart", event => {
+    if (event.target instanceof HTMLElement) markContextUnsafe(event.target);
+    undo = undefined; composing = true; cancel(true);
+  }, true);
+  window.addEventListener("compositionend", event => {
+    if (event.target instanceof HTMLElement) markContextUnsafe(event.target);
+    composing = false; cancel(true);
+  }, true);
   window.addEventListener("blur", () => {
     if (undo) undo.proof = undefined;
     undo = undefined;
@@ -953,6 +1044,7 @@
   }, true);
   for (const name of ["pointerdown", "paste", "drop", "scroll", "resize", "pagehide"]) {
     window.addEventListener(name, event => {
+      if ((name === "paste" || name === "drop") && event.target instanceof HTMLElement) markContextUnsafe(event.target);
       // Chrome scrolls a wrapped textarea to the caret just after input.
       if (name === "scroll" && automatic && !automatic.bound && event.target === automatic.host) return;
       if (undo) undo.proof = undefined;

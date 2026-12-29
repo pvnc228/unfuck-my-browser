@@ -284,7 +284,7 @@ test("provenance: pinned hashes, licenses, fixture digests and separate notice a
   const provenance = readFileSync(resolve(fixtureDir, "PROVENANCE.md"), "utf8");
   const notice = readFileSync(resolve(fixtureDir, "NOTICE.md"), "utf8");
   const rootNotice = readFileSync(resolve(root, "NOTICE.txt"), "utf8");
-  assert.equal(sha256(Buffer.from(rootNotice, "utf8")), "83584d2022b85e3eab03353ab96f5544df573bf84c2a97f093b7576111854cd1");
+  assert.equal(sha256(Buffer.from(rootNotice, "utf8")), "174ea615cec2e8d6738ebe86abd8ff3124f70a43bc1e3ac4d561c9b9834f77a7");
   assert.doesNotMatch(rootNotice, /tests\/fixtures\/typing|Offline typing evaluation/);
   const sourceHashes = [
     "3b6a9290e5aaad968da7ec769a5174adb45247688ef7ae097fd2dd80237a3050",

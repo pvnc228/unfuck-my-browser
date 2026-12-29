@@ -1,7 +1,8 @@
-import { candidates, rank } from "./dictionary.js";
+import { candidates, orderedCandidates, rank } from "./dictionary.js";
 import { personalize, typingAccess } from "./vault.js";
 import init, { Lexicon } from "./generated/umb_wasm.js";
 import { dictionaries, dictionaryDefaults } from "./languages.js";
+import { loadReranker, readyReranker } from "./rerank.js";
 
 let loading: Promise<Lexicon> | undefined;
 async function load() {
@@ -86,12 +87,17 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     void typingAccess().then(access => personalize(access, id, word, undefined, message.proof, reply));
     return true;
   }
+  const prev = typeof message.prev === "string" && /^\p{L}{1,32}$/u.test(message.prev)
+    ? message.prev.normalize("NFC").toLowerCase() : undefined;
   const pending = dictionary();
   Promise.all([pending, typingAccess(), candidatesReady]).then(([lex, access]) => {
     if (pending !== loading) return reply(null);
     const ranked = rank(lex, word);
     const baseline = ranked?.replacement;
-    const list = candidatesEnabled ? candidates(lex, word, baseline) : [];
+    const offered = candidatesEnabled ? candidates(lex, word, baseline) : [];
+    const eligible = candidatesEnabled && !baseline && offered.length >= 2 && prev !== undefined;
+    if (eligible) void loadReranker();
+    const list = eligible ? orderedCandidates(readyReranker(), word, prev, offered) : offered;
     const attach = (result: { replacement?: string; manual?: boolean; proof?: string } | null) =>
       result && list.length ? { ...result, candidates: list } : result;
     if (!baseline && list.length) {

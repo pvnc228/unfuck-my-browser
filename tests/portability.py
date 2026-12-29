@@ -23,7 +23,28 @@ async def run(root, pw):
         assert await page.locator("#typing").input_value() == "tab"
         assert not await page.locator("#candidates").is_checked()
         await page.locator("#candidates").wait_for()
-        assert await page.locator("#preferences fieldset :checked").count() == 6
+        selected = page.locator("#editing #dictionaries :checked")
+        assert await selected.count() == 6
+        await page.click("#dictionaries-pair")
+        await page.wait_for_function("() => !document.querySelector('#dictionaries').disabled")
+        await page.reload()
+        await expect(selected).to_have_count(2)
+        assert await selected.evaluate_all("xs => xs.map(x => x.value)") == ["en", "ru"]
+        await page.uncheck("#dictionaries input[value=ru]")
+        await page.locator("#dictionaries input[value=en]").click()
+        await expect(selected).to_have_count(1)
+        assert await selected.first.get_attribute("value") == "en"
+        assert await page.locator("#dictionaries [role=status]").inner_text()
+        await page.click("#dictionaries-all")
+        await expect(selected).to_have_count(6)
+        other = await ctx.new_page()
+        await other.goto(page.url)
+        await other.click("#dictionaries-pair")
+        await expect(selected).to_have_count(2)
+        await other.close()
+        await page.bring_to_front()
+        await page.click("#dictionaries-all")
+        await expect(selected).to_have_count(6)
         await page.locator("#dismiss").press("Enter")
         await page.wait_for_function(
             "async () => (await chrome.storage.local.get('dismissed')).dismissed"
@@ -82,7 +103,7 @@ async def run(root, pw):
             )
             await page.press("#demo", "Tab")
             assert await page.input_value("#demo") == expected
-        await page.uncheck("#preferences input[value=ru]")
+        await page.uncheck("#dictionaries input[value=ru]")
         await page.wait_for_function(
             "async () => (await chrome.storage.local.get('dictionaries')).dictionaries === 'en,de,fr,es,it'"
         )

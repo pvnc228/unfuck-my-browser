@@ -1,4 +1,4 @@
-import init, { type Lexicon, confidence, eligible_word, promote } from "./generated/umb_wasm.js";
+import init, { type Lexicon, type Reranker, confidence, eligible_word, promote } from "./generated/umb_wasm.js";
 
 export function rank(lex: Lexicon, word: string) {
   if (lex.known(word)) return;
@@ -30,6 +30,20 @@ export function candidates(lex: Lexicon, word: string, baselineTop?: string) {
   const values = lex.candidates(input, (baselineTop ?? "").trim());
   if (!Array.isArray(values)) return [];
   return [...new Set(values.filter((value): value is string => typeof value === "string" && value.length > 0))].slice(0, 5);
+}
+
+export function orderedCandidates(reranker: Reranker | null | undefined, word: string, prev: string, options: string[]) {
+  if (!reranker || options.length < 2 || typeof word !== "string" || typeof prev !== "string") return options;
+  try {
+    const next = reranker.rerank(word, prev, options);
+    if (!Array.isArray(next) || next.length !== options.length) return options;
+    const expected = [...options].sort();
+    const actual = [...next].sort();
+    if (expected.some((value, index) => value !== actual[index])) return options;
+    return next;
+  } catch {
+    return options;
+  }
 }
 
 type Entry = {

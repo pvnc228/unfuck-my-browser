@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,8 +16,14 @@ execFileSync(cli, ["target/wasm32-unknown-unknown/release/umb_wasm.wasm",
   "--target", "web", "--out-dir", generated], { stdio: "inherit" });
 execFileSync(process.execPath, ["node_modules/typescript/bin/tsc"], { stdio: "inherit" });
 
+const RERANK_BYTES = 1891123;
+const RERANK_SHA256 = "ff0463ee7e2f52ac2c538a87fa4744fd4b1691d87d7f7e2ee2b3b0db50c00e39";
+const rerank = readFileSync("extension/rerank.bin");
+assert.equal(rerank.length, RERANK_BYTES, "context table size");
+assert.equal(createHash("sha256").update(rerank).digest("hex"), RERANK_SHA256, "context table digest");
+
 const assets = ["guard.js", "manifest.json", "popup.html", "options.html", "ui.css",
-  "generated/umb_wasm.js", "generated/umb_wasm_bg.wasm"];
+  "rerank.bin", "rerank.NOTICE.txt", "generated/umb_wasm.js", "generated/umb_wasm_bg.wasm"];
 mkdirSync("dist/generated", { recursive: true });
 for (const file of assets) copyFileSync(join("extension", file), join("dist", file));
 for (const size of [16, 20, 24, 32, 48, 128]) {
@@ -32,7 +39,7 @@ for (const lang of ["en", "ru", "de", "es", "it", "fr"]) {
   }
 }
 const files = readdirSync("dist", { recursive: true }).map(f => f.replaceAll("\\", "/"));
-assert.deepEqual(files.sort(), [...assets, "generated", "languages.js", "static.js", "messages.js", "welcome.js", "portability.js", "budget.js", "packs.js", "presets.js", "models.js", "model-panel.js", "providers.js", "agent.js", "agent-panel.js", "dictionary.js", "crypto.js", "vault.js", "vault-panel.js", "sessions.js", "session-panel.js", "typing.js", "spelling.js", "worker.js", "diagnostic.js", "settings.js", "tabs.js", "recommendations.js", "client.js", "ui.js"].sort());
+assert.deepEqual(files.sort(), [...assets, "generated", "languages.js", "static.js", "messages.js", "welcome.js", "portability.js", "budget.js", "packs.js", "presets.js", "models.js", "model-panel.js", "providers.js", "agent.js", "agent-panel.js", "dictionary.js", "rerank.js", "crypto.js", "vault.js", "vault-panel.js", "sessions.js", "session-panel.js", "typing.js", "spelling.js", "worker.js", "diagnostic.js", "settings.js", "tabs.js", "recommendations.js", "client.js", "ui.js"].sort());
 const manifest = JSON.parse(readFileSync("dist/manifest.json", "utf8"));
 assert.deepEqual(manifest, {
   manifest_version: 3, name: "Unfuck My Browser", version: "0.13.0",

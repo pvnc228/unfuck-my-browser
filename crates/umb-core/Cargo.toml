@@ -8,3 +8,4 @@ license = "GPL-3.0-or-later"
 [dependencies]
 regex-lite = "0.1.9"
 spellbook = "=0.4.2"
+unicode-normalization = "=0.1.26"

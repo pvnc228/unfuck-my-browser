@@ -23,6 +23,8 @@ def archive(name, entries):
 
 
 os.chdir(Path(__file__).resolve().parents[1])
+RERANK_BYTES = 1891123
+RERANK_SHA256 = "ff0463ee7e2f52ac2c538a87fa4744fd4b1691d87d7f7e2ee2b3b0db50c00e39"
 version = json.loads(Path("extension/manifest.json").read_text())["version"]
 output = Path("target/release-assets") / version
 output.mkdir(parents=True, exist_ok=False)
@@ -45,8 +47,9 @@ metadata = json.loads(subprocess.check_output(["cargo", "metadata", "--locked", 
 common = {name: Path(name) for name in ("LICENSE", "NOTICE.txt", "docs/install.md", "docs/privacy.md")}
 source = dict(common)
 for name in ("crates/umb-core/common.txt", "Cargo.toml", "Cargo.lock", "package.json", "package-lock.json", "tsconfig.json",
-             "scripts/native.ps1", "scripts/build.mjs", "scripts/release.py", "scripts/artwork.py",
-             "extension/guard.js", "extension/manifest.json", "extension/ui.css", "extension/icon.png"):
+             "scripts/native.ps1", "scripts/build.mjs", "scripts/release.py", "scripts/artwork.py", "scripts/context_table.py",
+             "extension/guard.js", "extension/manifest.json", "extension/ui.css", "extension/icon.png",
+             "extension/rerank.bin", "extension/rerank.NOTICE.txt", "ATTRIBUTION.md", "docs/context-table.md"):
     source[name] = Path(name)
 for pattern in ("docs/design/*.png", "crates/*/Cargo.toml", "crates/*/src/*.rs", "extension/*.ts", "extension/*.html", "tests/*.py", "tests/*.mjs", "tests/fixtures/typing/*", "tests/fixtures/typing-context/*", "tests/fixtures/typing-fresh/*",
              "tests/fixtures/typing-context-real/*"):
@@ -68,6 +71,13 @@ for package in metadata["packages"]:
     source.update({f"vendor/{label}/{k}": p for k, p in crate.items()})
 
 extension = files(Path("dist"))
+if len(extension["rerank.bin"].read_bytes()) != RERANK_BYTES or hashlib.sha256(extension["rerank.bin"].read_bytes()).hexdigest() != RERANK_SHA256:
+    raise ValueError("rerank.bin provenance binding")
+if "rerank.NOTICE.txt" not in extension:
+    raise ValueError("rerank.NOTICE.txt")
+for name in ("ATTRIBUTION.md", "extension/rerank.bin", "extension/rerank.NOTICE.txt", "scripts/context_table.py", "docs/context-table.md"):
+    if not source[name].is_file():
+        raise ValueError(f"source notice/generator {name}")
 for lang in ("en", "ru", "de", "es", "it", "fr"):
     for suffix in ("aff", "dic", "license"):
         key = f"{lang}.{suffix}"
@@ -77,7 +87,8 @@ for lang in ("en", "ru", "de", "es", "it", "fr"):
         source[f"dictionaries/{key}"] = original
 
 native = {name: Path(name) for name in ("scripts/native.ps1", "target/release/umb-native.exe")}
-checks = (archive("extension", extension | common) +
+attribution = {"ATTRIBUTION.md": Path("ATTRIBUTION.md")}
+checks = (archive("extension", extension | common | attribution) +
           archive("windows-x64", native | common) + archive("source", source))
 (output / "SHA256SUMS.txt").write_text(checks, encoding="ascii", newline="\n")
 print(checks)

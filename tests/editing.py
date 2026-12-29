@@ -230,6 +230,28 @@ async def check_editing(ctx, options, stop_worker):
     await mode("tab")
     await candidates_setting(True)
     assert await options.locator("#candidates").is_checked()
+    for preset, expected in [("pair", "en,ru"), ("all", "en,ru,de,fr,es,it")]:
+        await options.click("#dictionaries-" + preset)
+        await options.wait_for_function(
+            "async v => (await chrome.storage.local.get('dictionaries')).dictionaries === v",
+            arg=expected,
+        )
+        result = await options.evaluate("chrome.runtime.sendMessage({type:'correct',word:'coffe'})")
+        assert result == ("coffee" if preset == "pair" else None), result
+        await page.bring_to_front()
+        await a.fill("")
+        await a.focus()
+        await page.keyboard.type("coffe ")
+        if preset == "pair":
+            await page.locator("[data-umb-correction]").wait_for()
+            await page.keyboard.press("Tab")
+            assert await a.input_value() == "coffee "
+            await page.keyboard.press("Control+z")
+            assert await a.input_value() == "coffe "
+        else:
+            await page.wait_for_timeout(150)
+            assert await page.locator("[data-umb-correction]").count() == 0
+            assert await a.input_value() == "coffe "
     box = page.locator("[role=listbox]")
     attribute_names = ["role", "aria-expanded", "aria-controls", "aria-activedescendant", "aria-autocomplete"]
 
@@ -239,6 +261,9 @@ async def check_editing(ctx, options, stop_worker):
     await box.wait_for()
     assert await box.get_attribute("role") == "listbox"
     assert await box.get_attribute("aria-label") == "Варианты исправления"
+    keys = box.locator("[aria-hidden=true]")
+    assert await keys.inner_text() == "↑ ↓ · Tab ✓ · Esc ×"
+    assert await keys.evaluate("e => getComputedStyle(e).pointerEvents") == "none"
     items = box.locator("[role=option]")
     count = await items.count()
     assert count == 5, count

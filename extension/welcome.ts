@@ -1,4 +1,4 @@
-import { languages, locale } from "./languages.js";
+import { dictionaries, dictionaryDefaults, languages, locale } from "./languages.js";
 import { translateStatic } from "./static.js";
 import { setLanguage } from "./messages.js";
 import { apply, savePreferences, decode, encode, fields, local, maxBytes, synced, type Field, type Preferences } from "./portability.js";
@@ -20,7 +20,11 @@ const labels = {
   protect: "Set up protection for personal words and sessions. Choose a provider after unlocking. AI is off by default.|Настройте защиту для личных слов и сессий. После разблокировки можно выбрать провайдера. ИИ по умолчанию выключен.|Schutz für eigene Wörter und Sitzungen einrichten. Nach dem Entsperren Anbieter wählen. KI ist zunächst aus.|Activez la protection des mots personnels et des sessions. Choisissez un fournisseur après déverrouillage. IA désactivée par défaut.|Protege tus palabras y sesiones. Elige un proveedor tras desbloquear. IA desactivada de forma predeterminada.|Proteggi parole e sessioni. Scegli un fornitore dopo lo sblocco. IA disattivata per impostazione predefinita.",
   vault: "Protection and models|Защита и модели|Schutz und Modelle|Protection et modèles|Protección y modelos|Protezione e modelli",
   transfer: "Transfer settings|Перенос настроек|Einstellungen übertragen|Transférer les réglages|Transferir ajustes|Trasferisci impostazioni",
-  detail: "Only the six preferences below. Chrome may keep sync data on this device only.|Только шесть параметров ниже. Chrome может сохранить данные синхронизации только на этом устройстве.|Nur die sechs Einstellungen unten. Chrome speichert Sync-Daten eventuell nur lokal.|Uniquement les six réglages ci-dessous. Chrome peut conserver les données de synchronisation en local.|Solo los seis ajustes siguientes. Chrome puede guardar los datos sincronizados solo en este dispositivo.|Solo le sei impostazioni sotto. Chrome potrebbe conservare i dati sincronizzati solo su questo dispositivo.",
+  detail: "Only the settings below. Chrome may keep sync data on this device only.|Только параметры ниже. Chrome может сохранить данные синхронизации только на этом устройстве.|Nur die Einstellungen unten. Chrome speichert Sync-Daten eventuell nur lokal.|Uniquement les réglages ci-dessous. Chrome peut conserver les données de synchronisation en local.|Solo los ajustes siguientes. Chrome puede guardar los datos sincronizados solo en este dispositivo.|Solo le impostazioni sotto. Chrome potrebbe conservare i dati sincronizzati solo su questo dispositivo.",
+  dictionaryHelp: "Choose the languages you write in. A typo in one language may be a valid word in another.|Оставьте языки, на которых пишете. Опечатка в одном языке может быть правильным словом в другом.|Wähle die Sprachen, in denen du schreibst. Ein Tippfehler kann in einer anderen Sprache ein gültiges Wort sein.|Sélectionnez les langues dans lesquelles vous écrivez. Une faute de frappe peut être un mot correct dans une autre langue.|Elige los idiomas en los que escribes. Una errata puede ser una palabra válida en otro idioma.|Scegli le lingue in cui scrivi. Un refuso può essere una parola valida in un’altra lingua.",
+  pair: "EN + RU only|Только EN + RU|Nur EN + RU|EN + RU uniquement|Solo EN + RU|Solo EN + RU",
+  all: "All languages|Все языки|Alle Sprachen|Toutes les langues|Todos los idiomas|Tutte le lingue",
+  required: "Keep at least one dictionary.|Оставьте хотя бы один словарь.|Mindestens ein Wörterbuch muss aktiv bleiben.|Gardez au moins un dictionnaire.|Mantén al menos un diccionario.|Mantieni almeno un dizionario.",
   save: "Export JSON|Экспорт JSON|JSON exportieren|Exporter JSON|Exportar JSON|Esporta JSON",
   file: "Import JSON|Импорт JSON|JSON importieren|Importer JSON|Importar JSON|Importa JSON",
   push: "Send to Chrome Sync|В Chrome Sync|An Chrome Sync senden|Envoyer à Chrome Sync|Enviar a Chrome Sync|Invia a Chrome Sync",
@@ -69,7 +73,8 @@ export async function boot() {
   language.onchange = () => savePreferences({ language: language.value })
     .then(() => location.reload()).catch(failed);
   const group = element("fieldset");
-  group.append(element("legend", t("dictionaries")));
+  group.id = "dictionaries";
+  group.append(element("legend", t("dictionaries")), element("p", t("dictionaryHelp")));
   const guide = element("details");
   guide.open = !state.dismissed;
   guide.append(element("summary", t("guide")));
@@ -119,7 +124,8 @@ export async function boot() {
     guide.append(button);
   }
   guide.append(skip, element("p", t("protect")), prompt, hint);
-  section.append(title, element("p", t("reload")), guide, group, notice);
+  section.append(title, element("p", t("reload")), guide, notice);
+  document.querySelector("#editing")!.append(group);
   const transfer = element("details");
   transfer.id = "transfer";
   transfer.append(element("summary", t("transfer")), element("p", t("detail")),
@@ -137,17 +143,51 @@ export async function boot() {
       group.append(label);
       return box;
     });
-    group.onchange = async event => {
-      const changed = event.target as HTMLInputElement;
-      const selected = boxes.filter(box => box.checked);
-      if (!selected.length) { changed.checked = true; return; }
+    const shortcuts = element("div");
+    const status = element("p");
+    status.role = "status";
+    group.append(shortcuts, status);
+    let saved = prefs.dictionaries;
+    function showSelection(value: unknown) {
+      const selected = dictionaries(value);
+      for (const box of boxes) box.checked = selected.includes(box.value);
+      return selected.join(",");
+    }
+    chrome.storage.local.onChanged.addListener(changes => {
+      if (!changes.dictionaries) return;
+      const value = changes.dictionaries.newValue ?? dictionaryDefaults;
+      try { saved = showSelection(value); }
+      catch { status.textContent = t("failed"); return; }
+      revision++;
+      hint.textContent = "";
+      status.textContent = t("done");
+    });
+    async function select(value: string) {
+      status.textContent = "";
+      if (!value) status.textContent = t("required");
+      showSelection(value || saved);
+      if (!value || value === saved) return;
+      const focused = document.activeElement;
       group.disabled = true;
       revision++;
       hint.textContent = "";
-      try { await savePreferences({ dictionaries: selected.map(b => b.value).join(",") }); }
-      catch { changed.checked = !changed.checked; failed(); }
-      finally { group.disabled = false; }
-    };
+      try { await savePreferences({ dictionaries: value }); }
+      catch {
+        showSelection(saved);
+        status.textContent = t("failed");
+      } finally {
+        group.disabled = false;
+        if (document.activeElement === document.body && focused instanceof HTMLElement && group.contains(focused))
+          focused.focus({ preventScroll: true });
+      }
+    }
+    group.onchange = () => select(boxes.filter(box => box.checked).map(box => box.value).join(","));
+    for (const [key, value] of [["pair", "en,ru"], ["all", dictionaryDefaults]] as const) {
+      const button = element("button", t(key));
+      button.id = "dictionaries-" + key;
+      button.onclick = () => select(value);
+      shortcuts.append(button);
+    }
   } catch { failed(); }
   const display = (key: Field, value: Preferences[Field] | undefined) => {
     if (value === undefined) return "—";

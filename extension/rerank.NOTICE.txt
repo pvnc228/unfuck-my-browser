@@ -1,0 +1,12 @@
+UMB context reranking table — data and licence notice
+
+This file accompanies the bundled local context reranking table rerank.bin (1891123 bytes, SHA-256 ff0463ee7e2f52ac2c538a87fa4744fd4b1691d87d7f7e2ee2b3b0db50c00e39).
+
+Source: Tatoeba sentence exports, snapshot 26 December 2026: https://tatoeba.org/en/downloads ; terms: https://tatoeba.org/en/terms_of_use .
+Licences: Creative Commons Attribution 2.0 France (CC BY 2.0 FR), https://creativecommons.org/licenses/by/2.0/fr/ , with a CC0 1.0 subset, https://creativecommons.org/publicdomain/zero/1.0/ .
+Code licence: UMB project code, including the context table generator, is GPL-3.0-or-later; data notices and Tatoeba data licences are separate. Dictionary inputs: none were used for token gating or count construction in this every-token table; runtime dictionary packages retain their own separate licences and notices.
+
+Changes: UMB filtered and normalized Tatoeba sentence text, tokenized Unicode letter runs, counted adjacent word tokens, selected word pairs with count/outgoing-frequency scoring, computed pair hashes and quantized counts into the binary table. A deterministic 25% sentence-ID-hash split was reserved and excluded; no research panels, evaluation labels, fixtures, old counts or old tables were used. The binary contains no sentence text or usernames.
+
+Attribution: conservative pool contributes 4437976 rows: 4355173 credited CC-BY rows, 50354 verified CC0 rows, 32449 missing-author rows (retained and disclosed; no username supplied; not relabelled CC0), and 0 unverified rows. Credited public Tatoeba usernames: 9836. Direct pair rows: 4251678; denominator rows: 4247247; direct or denominator rows: 4413652.
+Contributor index: ATTRIBUTION.md in this distribution/repository. The Tatoeba Username field is the public owner label at snapshot time, not proof of legal identity or ownership. Seek legal review before redistribution if relying on collective attribution. Attribution information only, not legal advice or a legal guarantee.

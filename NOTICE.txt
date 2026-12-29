@@ -31,3 +31,21 @@ https://creativecommons.org/licenses/by-sa/4.0/
 For en, ru, de, fr, es and it take the first 3000 lines of LANG/LANG_50k.txt,
 strip the final space and count, retain alphabetic words of 7 to 16 characters,
 deduplicate and sort by Unicode code point. No scores are retained.
+
+Context reranking table (rerank.bin) uses sentence data from Tatoeba
+contributors, snapshot 26 December 2026 (https://tatoeba.org/en/downloads ;
+terms https://tatoeba.org/en/terms_of_use), under Creative Commons
+Attribution 2.0 France (https://creativecommons.org/licenses/by/2.0/fr/) with
+a verified CC0 1.0 subset (https://creativecommons.org/publicdomain/zero/1.0/).
+UMB filtered and normalized the text, tokenized letter runs, counted adjacent
+word tokens, selected pairs, hashed their identifiers and quantized counts into
+the binary table; no sentence text or usernames are stored in it. A
+deterministic 25% sentence-ID-hash split was excluded; no research panels,
+labels, fixtures, old counts or old tables were used, and dictionary word lists
+were not used for this every-token table. The table and its generator
+(scripts/context_table.py) are reproducible from the pinned Tatoeba exports.
+Table data terms are separate from UMB's GPL-3.0-or-later code. Contributor
+index: ATTRIBUTION.md (9,836 credited public usernames; 4,437,976 contributing
+rows: 4,355,173 credited CC-BY, 50,354 verified CC0, 32,449 missing-author rows
+retained and disclosed, 0 unverified). Table notice: rerank.NOTICE.txt.
+Attribution information only, not legal advice or a legal guarantee.

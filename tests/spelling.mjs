@@ -147,7 +147,9 @@ const bytes = readdirSync(root, { recursive: true }).reduce((n, f) => {
 const p95 = times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1];
 console.log({ cold, p95, linear: memory.buffer.byteLength, bytes });
 assert(memory.buffer.byteLength <= 96 * 1024 ** 2);
-// Re-baselined 26 December 2026 from the P14-revision size (9,701,960) to the
-// clean staging build (9,941,157); update deliberately with review when features grow dist.
-assert(bytes <= 9941157 + 100 * 1024);
+// Explicit P20.3 contextual reranking budget (29 December 2026): previous working-tree
+// dist 9,985,489 + packaged context table 1,891,123 + rerank.NOTICE.txt 2,018
+// + measured WASM/JS growth 153,319 = 12,031,949, plus 100 KiB review headroom.
+const contextBudget = 9985489 + 1891123 + 2018 + 153319 + 100 * 1024;
+assert(bytes <= contextBudget);
 lex.free();

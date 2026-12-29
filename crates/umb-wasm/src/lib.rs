@@ -59,6 +59,23 @@ impl Lexicon {
 }
 
 #[wasm_bindgen]
+pub struct Reranker(umb_core::typing::ContextTable);
+
+#[wasm_bindgen]
+impl Reranker {
+    #[wasm_bindgen(constructor)]
+    pub fn new(bytes: &[u8]) -> Result<Self, JsValue> {
+        umb_core::typing::ContextTable::decode(bytes)
+            .map(Self)
+            .map_err(|error| JsValue::from_str(&error))
+    }
+
+    pub fn rerank(&self, word: &str, prev: &str, options: Vec<String>) -> Vec<String> {
+        self.0.rerank(word, prev, &options)
+    }
+}
+
+#[wasm_bindgen]
 pub fn reconcile(saved: Vec<String>, live: Vec<String>) -> Vec<u8> {
     umb_core::sessions::reconcile(&saved, &live)
 }

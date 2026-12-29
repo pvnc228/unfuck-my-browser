@@ -1,5 +1,6 @@
 use spellbook::Dictionary;
 use std::{collections::HashSet, sync::OnceLock};
+use unicode_normalization::UnicodeNormalization;
 
 const LATIN_ALPHABET: &str = "abcdefghijklmnopqrstuvwxyzàáâäçèéêëìíîïñòóôöùúûüßœ";
 const CYRILLIC_ALPHABET: &str = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
@@ -632,6 +633,156 @@ fn osa_distance(a: &[char], b: &[char]) -> usize {
     prev[b.len()]
 }
 
+const COUNT_REPS: [u16; 16] = [
+    0, 1, 2, 3, 4, 5, 7, 10, 15, 22, 33, 55, 110, 300, 2000, 50000,
+];
+
+fn normalized_context(value: &str) -> String {
+    value.nfc().collect::<String>().to_lowercase()
+}
+
+fn fnv1a_utf16(value: &str) -> u32 {
+    let mut hash = 2166136261u32;
+    for unit in value.encode_utf16() {
+        hash ^= u32::from(unit);
+        hash = hash.wrapping_mul(16777619);
+    }
+    hash
+}
+
+fn read_table_bit(bytes: &[u8], pos: &mut usize) -> Result<u8, String> {
+    let index = 9 + (*pos >> 3);
+    let byte = *bytes.get(index).ok_or_else(|| "table bounds".to_owned())?;
+    let bit = (byte >> (7 - (*pos & 7))) & 1;
+    *pos += 1;
+    Ok(bit)
+}
+
+/// Decoded every-token context table (R2, 32-bit FNV-1a pair hashes, 4-bit counts).
+pub struct ContextTable {
+    hashes: Vec<u32>,
+    categories: Vec<u8>,
+}
+
+impl ContextTable {
+    pub fn decode(bytes: &[u8]) -> Result<Self, String> {
+        if bytes.len() < 9 || &bytes[..2] != b"R2" {
+            return Err("bad table header".into());
+        }
+        let k = bytes[2];
+        let hash_bits = bytes[3];
+        let n = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) as usize;
+        let count_bits = bytes[8];
+        if count_bits != 4 || k > 31 || hash_bits != 32 || n == 0 {
+            return Err("unsupported table layout".into());
+        }
+        // Each entry needs at least one terminator/k bits plus four count bits.
+        if n > (bytes.len() - 9).saturating_mul(8) / 5 {
+            return Err("table length mismatch".into());
+        }
+        let mut hashes = Vec::with_capacity(n);
+        let mut pos = 0usize;
+        let mut previous: Option<u32> = None;
+        for _ in 0..n {
+            let mut quotient = 0u64;
+            while read_table_bit(bytes, &mut pos)? == 1 {
+                quotient += 1;
+                if quotient > 1_000_000 {
+                    return Err("table unary overflow".into());
+                }
+            }
+            let mut remainder = 0u64;
+            for _ in 0..k {
+                remainder = (remainder << 1) | u64::from(read_table_bit(bytes, &mut pos)?);
+            }
+            let base = previous.map_or(0u64, |value| u64::from(value) + 1);
+            let next = base + (quotient << k) + remainder;
+            if next > u64::from(u32::MAX) {
+                return Err("table hash range".into());
+            }
+            let hash = next as u32;
+            if previous.is_some_and(|value| hash <= value) {
+                return Err("table hash order".into());
+            }
+            hashes.push(hash);
+            previous = Some(hash);
+        }
+        let count_start = 9 + ((pos + 7) >> 3);
+        let count_bytes = n.div_ceil(2);
+        if count_start + count_bytes != bytes.len() {
+            return Err("table length mismatch".into());
+        }
+        let mut categories = Vec::with_capacity(n);
+        for index in 0..n {
+            let byte = bytes[count_start + (index >> 1)];
+            let category = if index & 1 == 0 { byte >> 4 } else { byte & 15 };
+            categories.push(category);
+        }
+        Ok(Self { hashes, categories })
+    }
+
+    fn count(&self, prev: &str, option: &str) -> u16 {
+        let key = format!(
+            "{}\t{}",
+            normalized_context(prev),
+            normalized_context(option)
+        );
+        match self.hashes.binary_search(&fnv1a_utf16(&key)) {
+            Ok(index) => COUNT_REPS[usize::from(self.categories[index])],
+            Err(_) => 0,
+        }
+    }
+
+    /// Promote the highest-scoring eligible winner only when it is as close to the
+    /// input as the original first choice; veto keeps the complete original order.
+    pub fn rerank(&self, word: &str, prev: &str, options: &[String]) -> Vec<String> {
+        if options.len() < 2 {
+            return options.to_vec();
+        }
+        let scores: Vec<f64> = options
+            .iter()
+            .map(|option| {
+                let count = f64::from(self.count(prev, option));
+                ((count + 0.005) / 0.005).ln()
+            })
+            .collect();
+        let mut best = 0usize;
+        for index in 1..scores.len() {
+            if scores[index] > scores[best] {
+                best = index;
+            }
+        }
+        if !should_promote(&scores, best) {
+            return options.to_vec();
+        }
+        let input: Vec<char> = normalized_context(word).chars().collect();
+        let distances: Vec<usize> = options
+            .iter()
+            .map(|option| {
+                osa_distance(
+                    &input,
+                    &normalized_context(option).chars().collect::<Vec<_>>(),
+                )
+            })
+            .collect();
+        if distances[best] != distances[0] {
+            return options.to_vec();
+        }
+        let mut out = Vec::with_capacity(options.len());
+        out.push(options[best].clone());
+        for (index, option) in options.iter().enumerate() {
+            if index != best {
+                out.push(option.clone());
+            }
+        }
+        out
+    }
+}
+
+fn should_promote(scores: &[f64], best: usize) -> bool {
+    best > 0 && scores[best] > scores[0] + 4.0
+}
+
 fn layout(word: &str) -> Option<String> {
     const EN: &str = "qwertyuiopasdfghjklzxcvbnm";
     const RU: &str = "йцукенгшщзфывапролдячсмить";
@@ -832,4 +983,149 @@ fn row_stagger_and_two_edit_limit() {
     assert_eq!(distance("abcdefg", "bacdefh"), 2);
     assert_eq!(distance("abcdefg", "acdef"), 4);
     assert!(distance("abcdefg", "axyzefg") > 4);
+}
+
+#[cfg(test)]
+fn context_table_bytes(entries: &[(u32, u8)], k: u8) -> Vec<u8> {
+    let mut sorted = entries.to_vec();
+    sorted.sort_by_key(|entry| entry.0);
+    let n = sorted.len();
+    let mut bits_out = Vec::new();
+    let mut bit_pos = 0usize;
+    let push_bit = |bits_out: &mut Vec<u8>, bit_pos: &mut usize, bit: u8| {
+        if *bit_pos & 7 == 0 {
+            bits_out.push(0);
+        }
+        if bit == 1 {
+            let index = bits_out.len() - 1;
+            bits_out[index] |= 1 << (7 - (*bit_pos & 7));
+        }
+        *bit_pos += 1;
+    };
+    let mut prev = -1i64;
+    for (hash, _) in &sorted {
+        let delta = i64::from(*hash) - prev - 1;
+        let q = delta >> k;
+        let r = delta & ((1 << k) - 1);
+        for _ in 0..q {
+            push_bit(&mut bits_out, &mut bit_pos, 1);
+        }
+        push_bit(&mut bits_out, &mut bit_pos, 0);
+        for bit in (0..k).rev() {
+            push_bit(&mut bits_out, &mut bit_pos, ((r >> bit) & 1) as u8);
+        }
+        prev = i64::from(*hash);
+    }
+    let mut out = vec![0u8; 9];
+    out[0] = b'R';
+    out[1] = b'2';
+    out[2] = k;
+    out[3] = 32;
+    out[4..8].copy_from_slice(&(n as u32).to_le_bytes());
+    out[8] = 4;
+    out.extend_from_slice(&bits_out);
+    out.resize(9 + ((bit_pos + 7) >> 3), 0);
+    for (index, (_, cat)) in sorted.iter().enumerate() {
+        if index & 1 == 0 {
+            out.push(cat << 4);
+        } else {
+            let last = out.len() - 1;
+            out[last] |= cat;
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+fn hash_key(prev: &str, option: &str) -> u32 {
+    fnv1a_utf16(&format!("{prev}\t{option}"))
+}
+
+#[test]
+fn context_table_rejects_invalid_inputs() {
+    assert!(ContextTable::decode(&[]).is_err());
+    assert!(ContextTable::decode(b"R1").is_err());
+    assert!(ContextTable::decode(&context_table_bytes(&[], 28)).is_err());
+    let valid = context_table_bytes(&[(100, 11)], 28);
+    assert!(ContextTable::decode(&valid).is_ok());
+    let mut bad_header = valid.clone();
+    bad_header[3] = 28;
+    assert!(ContextTable::decode(&bad_header).is_err());
+    let mut bad_k = valid.clone();
+    bad_k[2] = 32;
+    assert!(ContextTable::decode(&bad_k).is_err());
+    let mut bad_count = valid.clone();
+    bad_count[8] = 8;
+    assert!(ContextTable::decode(&bad_count).is_err());
+    let mut huge = valid.clone();
+    huge[4..8].copy_from_slice(&u32::MAX.to_le_bytes());
+    assert!(ContextTable::decode(&huge).is_err());
+    let mut extra = valid.clone();
+    extra.push(0);
+    assert!(ContextTable::decode(&extra).is_err());
+    assert!(ContextTable::decode(&valid[..valid.len() - 1]).is_err());
+    let mut bad_magic = valid;
+    bad_magic[0] = b'X';
+    assert!(ContextTable::decode(&bad_magic).is_err());
+}
+
+#[test]
+fn context_table_guard_tie_margin_transposition_nfc_case_and_cap() {
+    let entries = vec![
+        (hash_key("visto", "parecchio"), 11),
+        (hash_key("du", "wärst"), 11),
+        (hash_key("fuelprev", "fuel"), 11),
+        (hash_key("mon", "café"), 11),
+        (hash_key("tie", "beta"), 11),
+        (hash_key("tie", "gamma"), 11),
+        (hash_key("tie", "bbbb"), 11),
+        (hash_key("tie", "cccc"), 11),
+    ];
+    let table = ContextTable::decode(&context_table_bytes(&entries, 28)).unwrap();
+    let opts = |values: &[&str]| values.iter().map(|v| (*v).to_owned()).collect::<Vec<_>>();
+
+    assert_eq!(
+        table.rerank("perecchie", "visto", &opts(&["parecchie", "parecchio"])),
+        opts(&["parecchie", "parecchio"])
+    );
+    assert_eq!(
+        table.rerank("wärest", "du", &opts(&["wrest", "wärst"])),
+        opts(&["wärst", "wrest"])
+    );
+    assert_eq!(
+        table.rerank("fule", "fuelprev", &opts(&["fulee", "fuel"])),
+        opts(&["fuel", "fulee"])
+    );
+    assert_eq!(
+        table.rerank("Cafe", "Mon", &opts(&["Caff", "CAFE\u{301}"])),
+        opts(&["CAFE\u{301}", "Caff"])
+    );
+    assert_eq!(
+        table.rerank("anything", "missing", &opts(&["alpha", "omega"])),
+        opts(&["alpha", "omega"])
+    );
+    assert_eq!(
+        table.rerank("tie", "tie", &opts(&["beta", "gamma"])),
+        opts(&["beta", "gamma"])
+    );
+    assert_eq!(
+        table.rerank("aaaa", "tie", &opts(&["xxxx", "bbbb", "cccc"])),
+        opts(&["bbbb", "xxxx", "cccc"])
+    );
+    assert_eq!(table.rerank("x", "tie", &opts(&["beta"])), opts(&["beta"]));
+    assert!(!should_promote(&[0.0, 4.0], 1));
+    assert!(should_promote(&[0.0, 4.0 + 1e-9], 1));
+    assert!(!should_promote(&[0.0, 9.0], 0));
+}
+
+#[test]
+fn context_table_selection_keeps_short_baseline_candidates() {
+    let mut lex = Lexicon::default();
+    lex.add("SET UTF-8\n", "5\nusa\nusaba\nusad\nusada\nusai\n")
+        .unwrap();
+    let short = lex.candidates("usaa", "usa");
+    assert_eq!(short.first().map(String::as_str), Some("usa"));
+    let plain = lex.candidates("usaa", "");
+    assert_eq!(plain.len(), 4);
+    assert!(!plain.contains(&"usa".to_owned()));
 }

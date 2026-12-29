@@ -136,7 +136,8 @@ article > section:first-child { border: 0; }
 article :is(h1,h2) { font-size: 25px; line-height: 1.45; }
 #tabs h2, #vault section h2 { margin-top: 12px; }
 #models, #dictionary, #sessions { margin-top: 20px; padding-bottom: 0; }
-#preferences fieldset { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); gap: 0 24px; }
+#dictionaries { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,160px),1fr)); gap: 0 24px; }
+#dictionaries > :is(p,div) { grid-column: 1 / -1; }
 #preferences details { background: var(--raised); padding: 4px 14px; margin-block: 14px; }
 #demo-tip:not(:empty) {
   display: inline-block; background: var(--lime); color: var(--bg); padding: 0 2px;

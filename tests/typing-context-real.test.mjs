@@ -230,7 +230,7 @@ test("real context fixtures: schema, filters, provenance, attribution and frozen
   assert.match(attributionText, /full sentence/i);
   const rootNotice = readFileSync(resolve(root, "NOTICE.txt"), "utf8");
   assert.equal(createHash("sha256").update(rootNotice).digest("hex"),
-    "83584d2022b85e3eab03353ab96f5544df573bf84c2a97f093b7576111854cd1");
+    "174ea615cec2e8d6738ebe86abd8ff3124f70a43bc1e3ac4d561c9b9834f77a7");
   const release = readFileSync(resolve(root, "scripts/release.py"), "utf8");
   assert.match(release, /"tests\/fixtures\/typing-context-real\/\*"/);
   const attributes = readFileSync(resolve(root, ".gitattributes"), "utf8");
