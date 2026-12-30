@@ -363,10 +363,14 @@ test("recommendations port validates sender and messages and posts aggregates on
       get disconnected() { return disconnected; }
     };
   }
-  const valid = { id: "extid", url: "chrome-extension://extid/popup.html" };
+  const valid = { id: "extid", url: "chrome-extension://extid/popup.html", origin: "chrome-extension://extid" };
   for (const sender of [
     { ...valid, url: "chrome-extension://extid/options.html" },
+    { ...valid, origin: "https://example.test" },
+    { ...valid, origin: undefined },
     { ...valid, frameId: 1 },
+    { ...valid, frameId: 0 },
+    { ...valid, documentId: "document" },
     { ...valid, tab: { incognito: false }, frameId: undefined },
     { ...valid, id: "other" },
     { ...valid, tab: { incognito: true }, frameId: 0 }

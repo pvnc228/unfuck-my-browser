@@ -601,6 +601,30 @@ function agent(port: chrome.runtime.Port) {
         }
         return { stopped: true as const };
       }
+      // Recheck the live destination after reservation and before any dispatch.
+      let allowed: boolean | "error";
+      try { allowed = await permitted(liveDestination); }
+      catch { allowed = "error"; }
+      const lateAfter = expired(ticket, signal);
+      if (state !== current || lifetime.signal.aborted || lateAfter || signal.aborted) {
+        try { await modelAccess(ticket, latest, true); }
+        catch { /* Keep the reservation on lock or write failure. */ }
+        if (state === current) {
+          clearState();
+          if (!lifetime.signal.aborted) reply({ reason: lateAfter ?? "stale" });
+        }
+        return { stopped: true as const };
+      }
+      if (allowed !== true) {
+        // No provider request or built-in prompt started: release the hold and undo attempts.
+        try { await modelAccess(ticket, latest, true); }
+        catch { /* Keep the reservation on lock or write failure. */ }
+        if (state === current) {
+          clearState();
+          reply(allowed === "error" ? { error: true } : { reason: "denied" });
+        }
+        return { stopped: true as const };
+      }
       operation?.abort();
       const op = new AbortController();
       operation = op;

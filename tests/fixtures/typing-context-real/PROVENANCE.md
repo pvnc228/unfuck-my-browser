@@ -1,4 +1,4 @@
-# P20 real-context fixtures provenance
+# Real-context fixture provenance
 
 This directory contains the offline real-context fixture layer for the P20
 context-data stage, extracted and frozen on 26 December 2026 from a pinned

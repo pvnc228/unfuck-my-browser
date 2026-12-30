@@ -8,9 +8,12 @@ Foundation, version 3 or (at your option) any later version. It comes
 without warranty, including merchantability or fitness for a particular
 purpose. See LICENSE. Project: https://github.com/pvnc228/unfuck-my-browser
 
-Obtain the matching umb-0.13.0-source.zip alongside the binary archives.
-It includes build scripts, locked Rust sources (vendor/) and unmodified
-dictionary data (dictionaries/). See docs/install.md for build instructions.
+Obtain the matching umb-1.0.0-source.zip alongside the binary archives.
+It includes build scripts, locked Rust sources (vendor/), unmodified
+dictionary data (dictionaries/), the context table generator and input
+metadata (docs/context-table-inputs.json). Raw Tatoeba exports are not
+redistributed; see docs/context-table.md for pinned reacquisition and rebuild
+instructions. See docs/install.md for build instructions.
 Third-party material retains its own terms. Both binary archives include
 notices/ for the workspace dependency set, including build dependencies.
 Spellbook 0.4.2 is available under MPL 2.0 in vendor/spellbook-0.4.2.

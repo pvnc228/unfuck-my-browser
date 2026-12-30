@@ -950,6 +950,12 @@ async def run_plan(root, pw):
                 return Response.json({choices: [{message: {content: '{"action":"none"}'}}],
                     usage: {prompt_tokens: 10, completion_tokens: 5}});
             };
+            globalThis.__permListeners = [];
+            const addPermission = chrome.permissions.onRemoved.addListener.bind(chrome.permissions.onRemoved);
+            chrome.permissions.onRemoved.addListener = fn => {
+                globalThis.__permListeners.push(fn);
+                return addPermission(fn);
+            };
         }"""
         )
         cloud_fetches = """() => globalThis.cloudCalls.length"""
@@ -980,6 +986,27 @@ async def run_plan(root, pw):
         await activate_path("home")
         popup = await open_popup()
         await open_details(popup)
+
+        # Simulated permission removal event during preview clears it without requests.
+        ledger_before = await ledger()
+        await reset_tab_calls(ctx)
+        await set_request(popup, "Open fictional docs")
+        await click(popup, "#agent-preview")
+        await wait(popup, "!document.querySelector('#agent-send').hidden")
+        await worker_of(ctx).evaluate(
+            "globalThis.__permListeners.at(-1)({origins: ['https://model.invalid/*']}); true"
+        )
+        await wait(popup, "document.querySelector('#agent-send').hidden && "
+            "document.querySelector('#agent-cancel').hidden && "
+            "!document.querySelector('#agent-preview').disabled")
+        status = await text_of(popup, "#agent-status")
+        assert status == "Запрос недоступен. Проверьте доступ сайта и API.", status
+        assert await evaluate(popup, "document.querySelector('#agent-run').hidden && "
+            "document.querySelector('#agent-plan').hidden")
+        assert await ledger() == ledger_before
+        assert await worker_of(ctx).evaluate(cloud_fetches) == 0
+        assert not await tab_calls(ctx)
+
         await reset_tab_calls(ctx)
         ledger_before = await ledger()
         await set_request(popup, "Open fictional docs")
@@ -1071,8 +1098,10 @@ async def run_plan(root, pw):
         assert await worker_of(ctx).evaluate(cloud_fetches) == 0
         assert not await tab_calls(ctx)
 
-        # Cancel or lock while the reservation write is pending releases the hold.
+        # Cancel, lock, tab change, removal event or permission loss while the
+        # reservation write is pending releases the hold and starts no request.
         pause_reserve = """() => {
+            globalThis.originalContains ||= chrome.permissions.contains.bind(chrome.permissions);
             const api = crypto.subtle;
             if (!globalThis.originalEncrypt) globalThis.originalEncrypt = api.encrypt.bind(api);
             const original = globalThis.originalEncrypt;
@@ -1094,7 +1123,7 @@ async def run_plan(root, pw):
         await worker_of(ctx).evaluate(pause_reserve)
         async def same_ledger():
             return await ledger() == ledger_before
-        for mode in ("cancel", "lock", "tab"):
+        for mode in ("cancel", "lock", "tab", "event", "permission", "permission-error"):
             await save_config(cloud_ready)
             ledger_before = await ledger()
             await set_request(popup, "Open fictional docs")
@@ -1111,8 +1140,19 @@ async def run_plan(root, pw):
                 await click(popup, "#agent-cancel")
             elif mode == "lock":
                 await vault(options, "lock")
-            else:
+            elif mode == "tab":
                 await homes.evaluate("document.title = 'Fictional Home Changed'")
+            elif mode == "event":
+                await worker_of(ctx).evaluate(
+                    "globalThis.__permListeners.at(-1)({origins: ['https://model.invalid/*']}); true"
+                )
+            elif mode == "permission":
+                await worker_of(ctx).evaluate("chrome.permissions.contains = async () => false; true")
+            else:
+                await worker_of(ctx).evaluate(
+                    "chrome.permissions.contains = async () => "
+                    "{ throw new Error('fictional permission failure'); }; true"
+                )
             await worker_of(ctx).evaluate("globalThis.reserveRelease(); true")
             if mode == "lock":
                 await wait(popup, "document.querySelector('#agent-status').textContent.includes('заблокировано')")
@@ -1123,13 +1163,69 @@ async def run_plan(root, pw):
                 await open_details(popup)
             else:
                 await wait(popup, "document.querySelector('#agent-cancel').hidden && "
-                    "!document.querySelector('#agent-preview').disabled")
+                    "!document.querySelector('#agent-preview').disabled && "
+                    "document.querySelector('#agent-send').hidden && "
+                    "document.querySelector('#agent-run').hidden")
                 if mode == "tab":
                     await homes.evaluate("document.title = 'Fictional Home'")
+                if mode in ("event", "permission"):
+                    status = await text_of(popup, "#agent-status")
+                    assert status == "Запрос недоступен. Проверьте доступ сайта и API.", (mode, status)
+                if mode == "permission-error":
+                    status = await text_of(popup, "#agent-status")
+                    assert status == "Не удалось выполнить запрос. Проверьте модель и доступ к сайту и повторите.", status
+                if mode in ("permission", "permission-error"):
+                    assert await evaluate(popup, "document.querySelector('#agent-plan').hidden")
+                    await worker_of(ctx).evaluate(
+                        "chrome.permissions.contains = globalThis.originalContains; true"
+                    )
             await wait_until(same_ledger)
             assert await ledger() == ledger_before, (mode, ledger_before, await ledger())
             assert await worker_of(ctx).evaluate(cloud_fetches) == 0
             assert not await tab_calls(ctx)
+        assert await worker_of(ctx).evaluate(
+            "chrome.permissions.contains({origins: ['https://model.invalid/*']})"
+        )
+
+        # Tab change during the post-reserve permission await releases the hold.
+        await save_config(cloud_ready)
+        ledger_before = await ledger()
+        await set_request(popup, "Open fictional docs")
+        await click(popup, "#agent-preview")
+        await wait(popup, "!document.querySelector('#agent-send').hidden")
+        await reset_tab_calls(ctx)
+        await worker_of(ctx).evaluate(
+            "globalThis.reservePaused = false; globalThis.reserveRelease = undefined; "
+            "globalThis.pauseReserveWrite = true; true"
+        )
+        await click(popup, "#agent-send")
+        await wait_until(lambda: worker_of(ctx).evaluate("globalThis.reservePaused === true"))
+        await worker_of(ctx).evaluate(
+            """() => {
+            globalThis.originalContains ||= chrome.permissions.contains.bind(chrome.permissions);
+            const original = globalThis.originalContains;
+            globalThis.postCheckEntered = false;
+            globalThis.postCheckRelease = undefined;
+            chrome.permissions.contains = async request => {
+                globalThis.postCheckEntered = true;
+                await new Promise(resolve => { globalThis.postCheckRelease = resolve; });
+                return original(request);
+            };
+        }"""
+        )
+        await worker_of(ctx).evaluate("globalThis.reserveRelease(); true")
+        await wait_until(lambda: worker_of(ctx).evaluate("globalThis.postCheckEntered === true"))
+        await homes.evaluate("document.title = 'Fictional Home Changed'")
+        await wait(popup, "document.querySelector('#agent-status').textContent.includes('изменились')")
+        await worker_of(ctx).evaluate("globalThis.postCheckRelease(); true")
+        await wait_until(same_ledger)
+        assert await ledger() == ledger_before
+        assert await worker_of(ctx).evaluate(cloud_fetches) == 0
+        assert not await tab_calls(ctx)
+        await worker_of(ctx).evaluate(
+            "chrome.permissions.contains = globalThis.originalContains; true"
+        )
+        await homes.evaluate("document.title = 'Fictional Home'")
         await worker_of(ctx).evaluate(restore_encrypt)
 
         # A successful cloud request settles once; a provider error keeps the existing hold.

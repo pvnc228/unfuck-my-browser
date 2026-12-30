@@ -1,4 +1,4 @@
-# Notice for P20.2 context-wrapped typing fixtures
+# Notice for context-wrapped typing fixtures
 
 This file covers only the data files in `tests/fixtures/typing-context/`, which
 are included in the source archive. It is not part of the extension ZIP and
@@ -139,6 +139,6 @@ contexts are original test data for this project; they are not derived from
 any third-party corpus and contain no personal data.
 
 
-## P20.2 context wrappers
+## Context wrappers
 
 The `context.before` phrases and `context.lang` hints in the P20.2 context fixtures are original fictional test strings authored for this project. The derivation wraps the derived pairs above in authored context without copying sentences, essays, messages or metadata from any third-party corpus.

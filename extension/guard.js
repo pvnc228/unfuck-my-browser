@@ -9,7 +9,7 @@
     if (sender.id !== chrome.runtime.id || message !== "idle") return;
     const uncertain = edited || !document.hidden || document.readyState !== "complete" ||
       document.designMode === "on" || window.frames.length ||
-      document.querySelector("iframe,frame,embed,object,input,textarea,select,[contenteditable],[role=textbox],audio,video,canvas");
+      document.querySelector("iframe,frame,embed,object,form,input,textarea,select,[contenteditable],[role~=textbox i],[role~=combobox i],audio,video,canvas");
     if (uncertain) return reply(null);
     const tree = document.createTreeWalker(document, NodeFilter.SHOW_ELEMENT);
     while (tree.nextNode()) {

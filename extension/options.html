@@ -52,6 +52,36 @@
       <button id="run">Проверить</button>
     </footer>
     </section>
+    <section id="help">
+      <h2>Помощь</h2>
+      <p class="byline">Unfuck My Browser <span id="umb-version"></span> · © 2026 pvnc228</p>
+      <details id="faq">
+        <summary>Частые вопросы</summary>
+        <h3>Как принять подсказку?</h3>
+        <p>После пробела выберите вариант стрелками и нажмите Tab. Esc скроет подсказку, Ctrl+Z отменит замену.</p>
+        <h3>Нужна ли модель для проверки орфографии?</h3>
+        <p>Нет. Словари и исправление раскладки работают без сети. Отправка текста модели по умолчанию выключена.</p>
+        <h3>Как сохранить данные при обновлении?</h3>
+        <p>Сделайте зашифрованную копию сессий и словаря. Сохраните ключ восстановления отдельно. Замените файлы в той же папке и перезагрузите расширение.</p>
+      </details>
+      <details id="credits">
+        <summary>Авторы и лицензии</summary>
+        <p>UMB · pvnc228 · GPL-3.0-or-later<br>Spellbook · MPL 2.0<br>FrequencyWords · CC BY-SA 4.0<br>Tatoeba · CC BY 2.0 FR / CC0</p>
+        <p>Участники Tatoeba предоставили тексты для локальной статистики пар слов. Полный список имён и условия использования доступны ниже.</p>
+        <label for="legal-file">Документ</label>
+        <select id="legal-file" aria-controls="legal-text">
+          <option value="NOTICE.txt">Уведомления и источники</option>
+          <option value="LICENSE">GNU GPL v3</option>
+          <option value="ATTRIBUTION.md">Участники Tatoeba</option>
+          <option value="rerank.NOTICE.txt">Tatoeba · rerank.NOTICE.txt</option>
+          <!-- bundled licences -->
+        </select>
+        <p id="legal-error" role="alert" hidden>Не удалось открыть документ. Выберите его ещё раз.</p>
+        <pre id="legal-text" tabindex="0" aria-labelledby="legal-file"></pre>
+      </details>
+      <p id="report-hint">Отчёт на GitHub будет публичным. Укажите версию и шаги для повтора. Не прикладывайте ключи, переписку и личные ссылки.</p>
+      <a id="report-bug" href="https://github.com/pvnc228/unfuck-my-browser/issues/new" target="_blank" rel="noopener noreferrer" aria-describedby="report-hint"><span>Сообщить об ошибке</span> ↗</a>
+    </section>
     <template id="model-settings">
       <h2>Модель</h2>
       <p>Настройки модели, правила и ключ не входят в резервную копию.</p>
@@ -63,7 +93,7 @@
         </select>
       </label>
       <label>Общий список · точные имена сайтов без портов, через пробел
-        <textarea id="ai-sites" maxlength="8192" placeholder="example.org"></textarea>
+        <textarea id="ai-sites" maxlength="8192" placeholder="example.org" autocomplete="off"></textarea>
       </label>
       <label>Провайдер
         <select id="ai-kind">
@@ -102,12 +132,12 @@
       <details>
         <summary>Подсказки для сайтов</summary>
         <label><input type="checkbox" id="ai-disable-presets"> Отключить подсказки для сайтов</label>
-        <label>Правила сайта ниже имеют приоритет<textarea id="ai-presets" rows="10" maxlength="8192"></textarea></label>
+        <label>Правила сайта ниже имеют приоритет<textarea id="ai-presets" rows="10" maxlength="8192" autocomplete="off"></textarea></label>
         <button type="button" id="ai-reset-presets">Восстановить подсказки</button>
       </details>
-      <label>Общие правила<textarea id="ai-rules" maxlength="1024"></textarea></label>
+      <label>Общие правила<textarea id="ai-rules" maxlength="1024" autocomplete="off"></textarea></label>
       <label>Правила сайтов · по одной строке на точный адрес без пути
-        <textarea id="ai-domains" maxlength="8192" placeholder="example.org Используй деловой стиль"></textarea>
+        <textarea id="ai-domains" maxlength="8192" placeholder="example.org Используй деловой стиль" autocomplete="off"></textarea>
       </label>
       <div id="pack">
         <label>Набор правил сайтов · JSON-файл<input id="pack-file" type="file" accept=".json,application/json"></label>
@@ -117,7 +147,7 @@
           <h3 id="pack-preview-title" tabindex="-1">Проверка набора правил</h3>
           <ul id="pack-rules"></ul>
           <ul id="pack-replaced"></ul>
-          <label>Итоговые правила сайтов<textarea id="pack-result" rows="4" readonly></textarea></label>
+          <label>Итоговые правила сайтов<textarea id="pack-result" rows="4" readonly autocomplete="off"></textarea></label>
           <button type="button" id="pack-apply">Применить к правилам сайтов</button>
           <button type="button" id="pack-cancel">Отмена</button>
         </div>
@@ -126,14 +156,14 @@
         <legend>Запросы и расходы · UTC</legend>
         <p id="ai-totals" role="status"></p>
         <p>Считаются попытки отправки во все модели. Неделя с понедельника. Пустое поле отключает лимит.</p>
-        <label>За последние 60 секунд<input id="ai-minute" type="number" min="1" max="10000"></label>
-        <label>За день<input id="ai-daily" type="number" min="1" max="10000000"></label>
-        <label>Бюджет облачных запросов за месяц, USD<input id="ai-budget" type="number" step="0.000001" min="0.000001" max="1000000"></label>
+        <label>За последние 60 секунд<input id="ai-minute" type="number" min="1" max="10000" autocomplete="off"></label>
+        <label>За день<input id="ai-daily" type="number" min="1" max="10000000" autocomplete="off"></label>
+        <label>Бюджет облачных запросов за месяц, USD<input id="ai-budget" type="number" step="0.000001" min="0.000001" max="1000000" autocomplete="off"></label>
         <div id="ai-prices">
-          <label>Ввод, USD за миллион токенов<input id="ai-inputRate" type="number" min="0" step="0.000001"></label>
-          <label>Чтение из кэша, USD за миллион токенов<input id="ai-cacheRate" type="number" min="0" step="0.000001" placeholder="По цене ввода"></label>
-          <label>Вывод, USD за миллион токенов<input id="ai-outputRate" type="number" min="0" step="0.000001"></label>
-          <label>Максимум входных токенов модели (полное окно контекста)<input id="ai-ceiling" type="number" min="1"></label>
+          <label>Ввод, USD за миллион токенов<input id="ai-inputRate" type="number" min="0" step="0.000001" autocomplete="off"></label>
+          <label>Чтение из кэша, USD за миллион токенов<input id="ai-cacheRate" type="number" min="0" step="0.000001" placeholder="По цене ввода" autocomplete="off"></label>
+          <label>Вывод, USD за миллион токенов<input id="ai-outputRate" type="number" min="0" step="0.000001" autocomplete="off"></label>
+          <label>Максимум входных токенов модели (полное окно контекста)<input id="ai-ceiling" type="number" min="1" autocomplete="off"></label>
           <button type="button" id="ai-import" hidden>Заполнить пустые поля из API OpenRouter</button>
           <p>Проверьте тариф перед сохранением. Оценка не учитывает доплаты провайдера. При бюджете нужны цены ввода и вывода и размер окна. Резервируем полное окно и 1024 токена ответа. Без отчёта резерв остаётся до конца месяца. Неизвестные расходы блокируют новые облачные запросы при включённом бюджете.</p>
         </div>

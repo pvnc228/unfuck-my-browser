@@ -117,6 +117,25 @@ ul, ol { padding-left: 20px; }
 #agent-plan .agent-warning { color: #ffaba5; }
 #agent > button { padding: 5px 18px; }
 .popup footer { padding: 10px 18px 16px; }
+.popup footer button { padding-inline: 16px; }
+#help .byline { margin: 0 0 18px; }
+#help details { margin: 10px 0; padding: 2px 14px; background: var(--raised); }
+#help details[open] { padding-bottom: 10px; }
+#help h3 { font-size: 15px; margin: 12px 0 0; }
+#legal-file { width: 100%; }
+#legal-text {
+  max-height: 22rem; overflow: auto; white-space: pre-wrap; unicode-bidi: plaintext;
+  padding: 14px; background: var(--bg); line-height: 1.5;
+}
+#legal-error { color: #ffaba5; }
+#report-hint { margin-top: 20px; }
+#report-bug {
+  display: inline-block; padding: 10px 22px; background: var(--lime); color: var(--bg);
+  font-weight: 700; text-decoration: none;
+  clip-path: polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);
+}
+#report-bug:is(:hover, :focus-visible) { text-decoration: underline; }
+#report-bug:focus-visible { clip-path: none; }
 .options { padding: clamp(12px,3vw,40px); }
 .options main {
   display: grid; grid-template-columns: 29% minmax(0,1fr); max-width: 1000px; margin: auto;

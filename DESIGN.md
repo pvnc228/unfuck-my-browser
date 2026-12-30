@@ -1,6 +1,6 @@
 ---
 name: Unfuck My Browser
-description: P15 Slash reference for compact tab controls, vault status, and suggested text.
+description: Slash reference for compact tab controls, vault status, and suggested text.
 colors:
   graphite: "#18181b"
   surface: "#222226"
@@ -79,7 +79,7 @@ components:
 
 ## Overview
 
-Open the [interactive reference](docs/design/index.html) in Chrome. Slash is the selected design. Graphite and Chrome light remain available for comparison. Controls use fictional data. Navigation and inline text are visual examples.
+Slash uses graphite panels, lime accents and angled controls. The [settings screenshot](docs/settings.png) shows the offline demo and keyboard focus in Chrome.
 
 Use the [original U!](docs/design/mark.svg) for both the popup and settings. The narrow gap between the letters is intentional. Use the adjacent transparent PNGs at 16, 20, 24 and 32 px for Chrome’s 16 DIP toolbar action, with 48 and 128 px for extension management and installation. Keep SVG out of the manifest.
 
@@ -93,7 +93,7 @@ Use installed Segoe UI to match compact Windows controls. Set body text at 14px 
 
 ## Layout
 
-The popup reference is 350px wide. Keep each label and its switch in one clickable row with a minimum height of 38px. Let the row grow with translations. The reference shows settings alongside the popup above 980px and stacks the examples on narrower screens. These breakpoints belong to the comparison page.
+The popup is 350px wide. Keep each label and its switch in one clickable row with a minimum height of 38px. Let the row grow with translations.
 
 ## Elevation and shapes
 

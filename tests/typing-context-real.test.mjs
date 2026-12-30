@@ -187,9 +187,9 @@ test("real context fixtures: schema, filters, provenance, attribution and frozen
   assert.deepEqual(new Set(attribution.ccBy.keys()), new Set(usedCcBy.keys()));
   assert.deepEqual(new Set(attribution.cc0.keys()), new Set(usedCc0.keys()));
   const frozenDocs = {
-    "PROVENANCE.md": [8669, "ad27d91cafac63e52ba574d50cad2a939e063198260f77d98966b11ddc7a3d6b"],
-    "NOTICE.md": [9575, "5752bc459a5ac5721ff042b5be882a43c0093dbe9a97a49415e6e30087ee4d61"],
-    "ATTRIBUTION.md": [18165, "b900282db7afd50118ddb9c5e8bf6113a1d02ec28217d90022b595fc8ddda1df"],
+    "PROVENANCE.md": [8664, "d96e7c8947a9de61f2760aa495d2036eecb24e231ca8a8898e5acf06ec325c8d"],
+    "NOTICE.md": [9571, "c2b5d812c3d8bb91838911b05ca51e6b681c726cde7195b5c28258d2c36c8203"],
+    "ATTRIBUTION.md": [18140, "adb7e5c0f5aff29a8188ecd3d2566b859d6186ff1042224ae38ce16af8361921"],
   };
   for (const [name, [size, digest]] of Object.entries(frozenDocs)) {
     const bytes = readFileSync(resolve(fixtureDir, name));
@@ -230,7 +230,7 @@ test("real context fixtures: schema, filters, provenance, attribution and frozen
   assert.match(attributionText, /full sentence/i);
   const rootNotice = readFileSync(resolve(root, "NOTICE.txt"), "utf8");
   assert.equal(createHash("sha256").update(rootNotice).digest("hex"),
-    "174ea615cec2e8d6738ebe86abd8ff3124f70a43bc1e3ac4d561c9b9834f77a7");
+    "60fa707c5ac5ab126dceae7c2f1d3188d8686d5a1fa63e31f9cd8b9dac4f9f5b");
   const release = readFileSync(resolve(root, "scripts/release.py"), "utf8");
   assert.match(release, /"tests\/fixtures\/typing-context-real\/\*"/);
   const attributes = readFileSync(resolve(root, ".gitattributes"), "utf8");

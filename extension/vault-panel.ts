@@ -185,7 +185,10 @@ export function vaultPanel(popup: boolean, ready: () => void) {
   }
   chrome.storage.session.onChanged.addListener(changes => {
     if (changes.vaultRoot) void render().catch(failed);
-    if (changes.captureFailed?.newValue) notice.textContent = t("vault.captureFailed");
+    const captureFailed = changes.captureFailed;
+    if (!captureFailed) return;
+    if (captureFailed.newValue) notice.textContent = t("vault.captureFailed");
+    else if (notice.textContent === t("vault.captureFailed")) notice.textContent = "";
   });
   void render().catch(failed);
 }

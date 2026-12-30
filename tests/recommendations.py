@@ -16,6 +16,12 @@ PAGES = {
     "untouched": "<input>",
     "edited": "<textarea></textarea>",
     "form": "<form><input></form>",
+    "form-button": "<form><button>Go</button></form>",
+    "combobox": "<div role=\"combobox\">x</div>",
+    "combobox-upper": "<div role=\"COMBOBOX\">x</div>",
+    "combobox-list": "<div role=\"combobox listbox\">x</div>",
+    "textbox-upper": "<div role=\"TEXTBOX\">x</div>",
+    "combobox-form": "<form><div role=\"combobox\">x</div></form>",
     "media": "<video muted></video>",
     "frame": "<iframe></iframe>",
     "shadow": "<div></div><script>document.querySelector('div')"
@@ -171,6 +177,12 @@ async def run(root, pw):
         }"""
         )
         form_id, _ = await open_tab(BASE + "form")
+        form_button_id, _ = await open_tab(BASE + "form-button")
+        combobox_id, _ = await open_tab(BASE + "combobox")
+        combobox_upper_id, _ = await open_tab(BASE + "combobox-upper")
+        combobox_list_id, _ = await open_tab(BASE + "combobox-list")
+        textbox_upper_id, _ = await open_tab(BASE + "textbox-upper")
+        combobox_form_id, _ = await open_tab(BASE + "combobox-form")
         media_id, _ = await open_tab(BASE + "media")
         frame_id, _ = await open_tab(BASE + "frame")
         shadow_id, _ = await open_tab(BASE + "shadow")
@@ -204,6 +216,12 @@ async def run(root, pw):
             untouched_id,
             edited_id,
             form_id,
+            form_button_id,
+            combobox_id,
+            combobox_upper_id,
+            combobox_list_id,
+            textbox_upper_id,
+            combobox_form_id,
             media_id,
             frame_id,
             shadow_id,
@@ -215,6 +233,20 @@ async def run(root, pw):
             *clean_ids,
         ]:
             await wait_complete(tab_id)
+        for tab_id in [
+            form_button_id,
+            combobox_id,
+            combobox_upper_id,
+            combobox_list_id,
+            textbox_upper_id,
+            combobox_form_id,
+        ]:
+            probe = await worker.evaluate(
+                "async id => await chrome.tabs.sendMessage(id, 'idle', {frameId:0})"
+                ".catch(error => 'ERR:' + error)",
+                tab_id,
+            )
+            assert probe is None, (tab_id, probe)
         await worker.evaluate(
             "async id => chrome.tabs.update(id, {active:true})", active_id
         )
@@ -325,6 +357,12 @@ async def run(root, pw):
             untouched_id,
             edited_id,
             form_id,
+            form_button_id,
+            combobox_id,
+            combobox_upper_id,
+            combobox_list_id,
+            textbox_upper_id,
+            combobox_form_id,
             media_id,
             frame_id,
             shadow_id,
@@ -739,6 +777,27 @@ async def run(root, pw):
         )
         await asyncio.sleep(2.3)
         popup_page = await ctx.new_page()
+        # Layout-only fixture: P22-03 rejects real recommendations from a tab.
+        await popup_page.add_init_script(
+            """(() => {
+            const connect = chrome.runtime.connect.bind(chrome.runtime);
+            chrome.runtime.connect = info => {
+                if (info?.name !== 'recommendations') return connect(info);
+                const messages = [];
+                const disconnects = [];
+                return {
+                    onMessage: {addListener: fn => messages.push(fn)},
+                    onDisconnect: {addListener: fn => disconnects.push(fn)},
+                    postMessage(message) {
+                        if (message?.action === 'inspect') queueMicrotask(() => {
+                            for (const fn of messages) fn({count: 1, automatic: false, seconds: 2});
+                        });
+                    },
+                    disconnect() { for (const fn of disconnects) fn(); }
+                };
+            };
+        })()"""
+        )
         console_messages = []
         popup_page.on("console", lambda message: console_messages.append(message.text))
         await popup_page.goto(base + "popup.html")
@@ -836,6 +895,28 @@ async def run(root, pw):
             flush=True,
         )
         print("P19: six languages, 350/320 layout, keyboard and no console data", flush=True)
+
+        popup_tab = await ctx.new_page()
+        await popup_tab.goto(base + "popup.html")
+        rejected = await popup_tab.evaluate(
+            """() => new Promise(resolve => {
+            const messages = [];
+            const port = chrome.runtime.connect({name: 'recommendations'});
+            port.onDisconnect.addListener(() => resolve({disconnected: true, messages}));
+            port.onMessage.addListener(message => messages.push(message));
+            port.postMessage({action: 'inspect'});
+            setTimeout(() => resolve({disconnected: false, messages}), 1500);
+        })"""
+        )
+        assert rejected == {"disconnected": True, "messages": []}, rejected
+        await asyncio.sleep(0.2)
+        assert await popup_tab.evaluate(
+            "document.querySelector('#cleanup').hidden && "
+            "document.querySelector('#cleanup-discard').hidden && "
+            "document.querySelector('#cleanup-status').textContent === ''"
+        )
+        await popup_tab.close()
+        print("P19: popup.html in a tab cannot open recommendations or render cleanup", flush=True)
 
         private_page = await ctx.new_page()
         await private_page.add_init_script(

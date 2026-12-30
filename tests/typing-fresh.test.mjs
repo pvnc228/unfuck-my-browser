@@ -51,7 +51,7 @@ test("fresh fixtures: files, digests, schema, non-overlap and frozen split", () 
   const provenance = readFileSync(resolve(fixtureDir, "PROVENANCE.md"), "utf8");
   const notice = readFileSync(resolve(fixtureDir, "NOTICE.md"), "utf8");
   const rootNotice = readFileSync(resolve(root, "NOTICE.txt"), "utf8");
-  assert.equal(sha256(Buffer.from(rootNotice, "utf8")), "174ea615cec2e8d6738ebe86abd8ff3124f70a43bc1e3ac4d561c9b9834f77a7");
+  assert.equal(sha256(Buffer.from(rootNotice, "utf8")), "60fa707c5ac5ab126dceae7c2f1d3188d8686d5a1fa63e31f9cd8b9dac4f9f5b");
   assert.match(notice, /CC BY-SA 4\.0/);
   assert.match(notice, /Permission is hereby granted, free of charge/);
   assert.match(provenance, /umb-p20-fresh-v1/);

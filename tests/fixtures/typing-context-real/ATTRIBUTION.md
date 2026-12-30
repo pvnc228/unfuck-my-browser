@@ -1,4 +1,4 @@
-# Attribution for real Tatoeba context fixtures (P20 context-data stage)
+# Attribution for real Tatoeba context fixtures
 
 This file covers only the real-context fixture data in
 `tests/fixtures/typing-context-real/`. It records Tatoeba sentence IDs and,

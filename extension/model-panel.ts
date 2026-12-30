@@ -286,57 +286,75 @@ export function modelPopup(panel: HTMLElement) {
   const send = panel.querySelector<HTMLButtonElement>("#ai-send")!;
   const cancel = panel.querySelector<HTMLButtonElement>("#ai-cancel")!;
   const status = panel.querySelector("p")!;
+  status.tabIndex = -1;
   const body = panel.querySelector("pre")!;
   let port: chrome.runtime.Port | undefined;
   let session: Session | undefined;
   let timer: number;
+  let opener = preview;
   function reset(message = "", text = "") {
     clearTimeout(timer);
     session?.destroy();
     session = undefined;
-    port?.disconnect();
+    const stale = port;
     port = undefined;
+    stale?.disconnect();
     complete.disabled = preview.disabled = false;
     send.hidden = cancel.hidden = true;
     body.textContent = text;
     status.textContent = message;
     if (message) status.scrollIntoView({ block: "nearest" });
   }
-  cancel.onclick = () => reset();
+  function focusOpener() {
+    if (opener.isConnected && !opener.disabled) opener.focus({ preventScroll: true });
+    else status.focus({ preventScroll: true });
+  }
+  function focusRecovered() {
+    if (document.activeElement === document.body) focusOpener();
+  }
+  function finish(message = "", text = "") {
+    reset(message, text);
+    focusRecovered();
+  }
+  cancel.onclick = () => {
+    reset();
+    focusOpener();
+  };
   preview.onclick = () => start(false);
   complete.onclick = () => start(true);
   function start(completion: boolean) {
+    opener = completion ? complete : preview;
     reset(t("models.popup.checking"));
     complete.disabled = preview.disabled = true;
     cancel.hidden = false;
     const channel = port = chrome.runtime.connect({ name: "models" });
     function failed() {
-      if (port === channel) reset(t("models.popup.error"));
+      if (port === channel) finish(t("models.popup.error"));
     }
     timer = window.setTimeout(failed, 60000);
     channel.onDisconnect.addListener(failed);
     channel.onMessage.addListener(async msg => {
       if (channel !== port) return;
-      if (msg.reason) return reset(t("inline." + msg.reason));
+      if (msg.reason) return finish(t("inline." + msg.reason));
       if (msg.limit) {
         const reasons: Record<string, string> = {
           minute: t("models.limit.minute"), daily: t("models.limit.daily"),
           budget: t("models.limit.budget"), unknown: t("models.limit.unknown")
         };
-        return reset(reasons[msg.limit]);
+        return finish(reasons[msg.limit]);
       }
       if (msg.error) return failed();
       if (msg.delivered) {
         reset();
         return window.close();
       }
-      if (typeof msg.result === "string") return reset(msg.result ? t("models.response") : t("models.response.empty"), msg.result);
+      if (typeof msg.result === "string") return finish(msg.result ? t("models.response") : t("models.response.empty"), msg.result);
       if (msg.prompt) {
         try {
           const result = await session!.prompt(msg.prompt);
           if (port !== channel) return;
           if (completion) channel.postMessage({ action: "result", result });
-          else reset(t("models.response.chrome"), result);
+          else finish(t("models.response.chrome"), result);
         } catch { failed(); }
         return;
       }
@@ -354,7 +372,7 @@ export function modelPopup(panel: HTMLElement) {
         const options = { expectedInputs: languages, expectedOutputs: languages };
         try {
           if (!api || await api.availability(options) !== "available") {
-            if (channel === port) reset(t("models.chrome.unavailable"));
+            if (channel === port) finish(t("models.chrome.unavailable"));
             return;
           }
           if (port !== channel) return;
@@ -365,6 +383,7 @@ export function modelPopup(panel: HTMLElement) {
       }
       send.hidden = false;
       send.scrollIntoView({ block: "nearest" });
+      send.focus({ preventScroll: true });
     });
     channel.postMessage({ action: "preview", completion });
   };

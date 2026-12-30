@@ -1,0 +1,50 @@
+{
+  "en": {
+    "iso3": "eng",
+    "url": "https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences_detailed.tsv.bz2",
+    "bytes": 35065217,
+    "sha256": "5f86db739866d0b2950a3fe91bf8d1070843f5c1f9eaf8378eeb84c8877782f4",
+    "last_modified": "Sat, 26 Dec 2026 06:36:55 GMT",
+    "etag": "\"6b2f6087-2170d81\""
+  },
+  "ru": {
+    "iso3": "rus",
+    "url": "https://downloads.tatoeba.org/exports/per_language/rus/rus_sentences_detailed.tsv.bz2",
+    "bytes": 23911649,
+    "sha256": "cfdecc586e863919f49cbcb641e7a34a8b7943fe5403767130be37a58464deca",
+    "last_modified": "Sat, 26 Dec 2026 06:36:55 GMT",
+    "etag": "\"6b2f6087-16cdce1\""
+  },
+  "de": {
+    "iso3": "deu",
+    "url": "https://downloads.tatoeba.org/exports/per_language/deu/deu_sentences_detailed.tsv.bz2",
+    "bytes": 17826467,
+    "sha256": "57e5e7353e4844aaf79472662fa58ac6854fa14a1d7d9f274ae54b7ecb4f5d1b",
+    "last_modified": "Sat, 26 Dec 2026 06:36:55 GMT",
+    "etag": "\"6b2f6087-11002a3\""
+  },
+  "fr": {
+    "iso3": "fra",
+    "url": "https://downloads.tatoeba.org/exports/per_language/fra/fra_sentences_detailed.tsv.bz2",
+    "bytes": 14993108,
+    "sha256": "7888d4195085d25702cd2a0124e614a25ea5d6f33d449fa28b3c765f27dc4fb3",
+    "last_modified": "Sat, 26 Dec 2026 06:36:55 GMT",
+    "etag": "\"6b2f6087-e4c6d4\""
+  },
+  "es": {
+    "iso3": "spa",
+    "url": "https://downloads.tatoeba.org/exports/per_language/spa/spa_sentences_detailed.tsv.bz2",
+    "bytes": 9561386,
+    "sha256": "00d60002d7885a77d2d1ff042c8188384e7e6d7b65b80c07e62e917de0804fbf",
+    "last_modified": "Sat, 26 Dec 2026 06:36:55 GMT",
+    "etag": "\"6b2f6087-91e52a\""
+  },
+  "it": {
+    "iso3": "ita",
+    "url": "https://downloads.tatoeba.org/exports/per_language/ita/ita_sentences_detailed.tsv.bz2",
+    "bytes": 15081235,
+    "sha256": "b0f34e2f181924a7003825336be236ecfb0607f6420f23860c1b02318c21606d",
+    "last_modified": "Sat, 26 Dec 2026 06:36:55 GMT",
+    "etag": "\"6b2f6087-e61f13\""
+  }
+}

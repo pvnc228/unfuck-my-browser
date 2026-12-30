@@ -8,7 +8,7 @@ import { t } from "./messages.js";
 import { boot } from "./welcome.js";
 
 // Privileged ports require the exact options URL, including after navigation.
-if (location.hash === "#vault" || location.hash === "#models") {
+if (location.hash === "#vault" || location.hash === "#models" || location.hash === "#help") {
   sessionStorage.setItem("destination", location.hash.slice(1));
   history.replaceState(null, "", location.pathname);
   location.reload();
@@ -44,7 +44,12 @@ async function initialize() {
   }
 
   const options = document.querySelector<HTMLButtonElement>("#options");
-  if (options) options.onclick = () => chrome.runtime.openOptionsPage();
+  if (options) {
+    options.onclick = () => chrome.runtime.openOptionsPage();
+    document.getElementById("open-help")!.onclick = () => chrome.tabs.create({ url: "options.html#help" });
+  } else {
+    setupHelp();
+  }
 
   const input = (id: string) => document.querySelector<HTMLInputElement>("#" + id)!;
   const notice = input("notice");
@@ -197,7 +202,8 @@ async function initialize() {
       ["models", t("nav.models")],
       ["dictionary", t("dictionary.title")],
       ["sessions", t("sessions.title")],
-      ["diagnostics", t("nav.diagnostics")]
+      ["diagnostics", t("nav.diagnostics")],
+      ["help", input("help").querySelector("h2")!.textContent!]
     ];
     nav.replaceChildren();
     for (const [id, label] of items) {
@@ -208,6 +214,7 @@ async function initialize() {
       link.onclick = () => { navigate(id); highlight(); };
       nav.append(link);
     }
+    if (firstRender && destination === "help") navigate("help");
     if (firstRender && (destination === "vault" || destination === "models")) {
       const id = input(destination).hidden ? "vault" : destination;
       navigate(id);
@@ -221,7 +228,7 @@ async function initialize() {
     if (!nav) return;
     const links = [...nav.querySelectorAll("button")];
     const active = document.activeElement;
-    const focused = links.find(link => active && input(link.dataset.section!).querySelector("h1,h2") === active &&
+    const focused = links.findLast(link => active && input(link.dataset.section!).contains(active) &&
       active.getBoundingClientRect().top >= 0 && active.getBoundingClientRect().top < innerHeight);
     const current = focused ?? links.filter(link => input(link.dataset.section!).getBoundingClientRect().top <= 60).pop() ?? links[0];
     for (const link of links) {
@@ -230,6 +237,7 @@ async function initialize() {
     }
   }
 
+  if (nav) document.querySelector("article")!.addEventListener("focusin", highlight);
   vaultPanel(!!options, updateNavigation);
   if (options) {
     cleanupPanel();
@@ -240,6 +248,33 @@ async function initialize() {
   } else {
     window.addEventListener("scroll", highlight, { passive: true });
   }
+}
+
+function setupHelp() {
+  document.getElementById("umb-version")!.textContent = chrome.runtime.getManifest().version;
+  const credits = document.querySelector<HTMLDetailsElement>("#credits")!;
+  const file = document.querySelector<HTMLSelectElement>("#legal-file")!;
+  const text = document.getElementById("legal-text")!;
+  const error = document.getElementById("legal-error")!;
+  let revision = 0;
+  async function display() {
+    const current = ++revision;
+    error.hidden = true;
+    text.textContent = "";
+    if (!credits.open) return;
+    try {
+      const response = await fetch(chrome.runtime.getURL(file.value));
+      if (!response.ok) throw Error();
+      const contents = await response.text();
+      if (current !== revision) return;
+      text.textContent = contents;
+      text.scrollTop = 0;
+    } catch {
+      if (current === revision) error.hidden = false;
+    }
+  }
+  file.onchange = display;
+  credits.ontoggle = display;
 }
 
 type IdleState = { count: number; automatic: boolean; seconds: number };

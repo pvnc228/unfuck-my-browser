@@ -1,4 +1,4 @@
-# Fresh untouched held-out typing corpus provenance (P20.3)
+# Fresh untouched held-out typing corpus provenance
 
 This directory contains the fresh untouched held-out evaluation fixtures for
 P20.3, extracted and frozen on 26 December 2026 from the same pinned P20.1

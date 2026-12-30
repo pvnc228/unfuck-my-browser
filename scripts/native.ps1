@@ -26,9 +26,6 @@ function Get-LocalDirectory([string]$Value) {
     if ([string]::IsNullOrWhiteSpace($root) -or $root.StartsWith('\\', [StringComparison]::Ordinal)) {
         throw 'Directory must be on a local fixed drive.'
     }
-    if ($root.StartsWith('G:', [StringComparison]::OrdinalIgnoreCase)) {
-        throw 'Drive G: is not an allowed destination.'
-    }
     if ([System.IO.DriveInfo]::new($root).DriveType -ne [System.IO.DriveType]::Fixed) {
         throw 'Directory must be on a local fixed drive.'
     }

@@ -97,8 +97,8 @@ export function startSessions() {
     revision++;
     clearTimeout(timer);
     timer = setTimeout(() => {
-      serialize(ticket => capture(ticket, stable), () => {
-        void chrome.storage.session.set({ captureFailed: true });
+      serialize(ticket => capture(ticket, stable), async () => {
+        try { await chrome.storage.session.set({ captureFailed: true }); } catch { /* Keep capture queue moving. */ }
       });
     }, 250);
   }

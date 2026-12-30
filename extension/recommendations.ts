@@ -12,13 +12,16 @@ export function startRecommendations(canDiscard = async () => true) {
   chrome.runtime.onConnect.addListener(port => {
     if (port.name !== "recommendations") return;
     const sender = port.sender;
-    // Popup ports only carry id/url/origin; tab senders must report top-level frame 0.
+    const popupUrl = chrome.runtime.getURL("popup.html");
+    const popupOrigin = popupUrl.slice(0, popupUrl.lastIndexOf("/"));
+    // Chrome 159 action-popup senders expose only id, url and origin. Any tab,
+    // frame or document sender (including popup.html opened as a tab) is rejected.
     // Chrome does not expose an action popup's window to MessageSender, so incognito
     // popups are rejected by popup.html checking chrome.extension.inIncognitoContext and
-    // chrome.windows.getCurrent(), while incognito tabs are filtered by address().
-    const frameId = sender?.tab ? sender.frameId : sender?.frameId ?? 0;
-    if (sender?.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL("popup.html") ||
-        frameId !== 0 || sender.tab?.incognito) {
+    // chrome.windows.getCurrent().
+    if (sender?.id !== chrome.runtime.id || sender.url !== popupUrl ||
+        sender.origin !== popupOrigin || sender.tab !== undefined ||
+        sender.frameId !== undefined || sender.documentId !== undefined) {
       port.disconnect();
       return;
     }

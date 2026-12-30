@@ -105,7 +105,7 @@ async def run(root, pw, previous):
         await expect(access.locator("#ai-sites")).to_have_value("umb.invalid")
         await expect(access.locator("#ai-trigger")).to_have_value("fixed")
         await access.fill("#ai-sites", "other.invalid")
-        for section in ["diagnostics", "models"]:
+        for section in ["diagnostics", "help", "models"]:
             await access.press(f'nav [data-section="{section}"]', "Enter")
             await expect(access.locator(f"#{section} h2")).to_be_focused()
         await expect(access.locator("#ai-sites")).to_have_value("other.invalid")

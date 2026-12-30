@@ -1,4 +1,4 @@
-# Notice for P20 real-context typing fixtures
+# Notice for real-context typing fixtures
 
 This file covers only the data files in `tests/fixtures/typing-context-real/`,
 which are included in the source archive. It is not part of the extension ZIP

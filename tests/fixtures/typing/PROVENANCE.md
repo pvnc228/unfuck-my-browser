@@ -1,4 +1,4 @@
-# Typing corpus provenance (P20.1)
+# Typing corpus provenance
 
 This directory contains the bounded offline evaluation fixtures for P20.1, checked and extracted on 26 December 2026. All files here are derived word-pair data plus authored fictional control contexts. Raw source archives, wiki pages, learner essays/sentences, metadata, filenames, identifiers, URLs, emails and digits from the sources are not redistributed. Only the `source` label and, for authored rows, fictional `context.before` words are stored in the JSONL files.
 

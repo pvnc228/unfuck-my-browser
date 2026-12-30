@@ -40,7 +40,7 @@ let typingGeneration = 0;
 let idle = 0;
 let initialized = false;
 let queue = Promise.resolve();
-export function serialize(work: (ticket: number) => Promise<void>, failed: () => void) {
+export function serialize(work: (ticket: number) => Promise<void>, failed: () => void | Promise<void>) {
   const ticket = epoch;
   queue = queue.then(async () => {
     check(ticket);
@@ -209,7 +209,11 @@ export async function capture(ticket: number, observe: () => Promise<string[]>) 
   const windows = await observe();
   if (!windows.length) return;
   const digest = crypt.encode(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(windows))));
-  if (digest === (await chrome.storage.session.get("vaultDigest")).vaultDigest) return;
+  const state = await chrome.storage.session.get(["vaultDigest", "captureFailed"]);
+  if (digest === state.vaultDigest) {
+    if (state.captureFailed) await chrome.storage.session.set({ captureFailed: false });
+    return;
+  }
   const { keys, history } = record.vault;
   const snapshot = { id: crypto.randomUUID(), time: Date.now(), windows };
   history.recent.unshift(await crypt.encrypt(keys.publicKey, snapshot));

@@ -110,7 +110,7 @@ test("context fixtures: deterministic derivation, provenance, notices and bounds
     /CC BY-SA 4\.0/, /https:\/\/creativecommons\.org\/licenses\/by-sa\/4\.0\//,
     /Wikipedia:Copyrights/, /TOEFL-Spell/, /merlin-text-v1\.2\.zip/,
     /https:\/\/opensource\.org\/license\/mit/, /Permission is hereby granted, free of charge/,
-    /THE SOFTWARE IS PROVIDED "AS IS"/, /P20\.2 context-wrapped typing fixtures/,
+    /THE SOFTWARE IS PROVIDED "AS IS"/, /Notice for context-wrapped typing fixtures/,
     /tests\/fixtures\/typing-context\//,
   ]) assert.match(notice, pattern);
   const release = readFileSync(resolve(root, "scripts/release.py"), "utf8");

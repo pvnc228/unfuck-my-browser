@@ -1,4 +1,4 @@
-# P20.2 context fixture provenance
+# Context fixture provenance
 
 Derived on 26 December 2026 from the committed P20.1 fixtures in `tests/fixtures/typing/`.
 The source word pairs, splits and base attributions are unchanged; see `../typing/PROVENANCE.md` and `../typing/NOTICE.md` (reproduced in `NOTICE.md`).

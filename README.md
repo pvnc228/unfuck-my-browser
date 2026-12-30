@@ -2,70 +2,94 @@
 
 *You already have a browser. Let's unfuck it.*
 
-UMB is a free, open-source Chrome extension for people who type faster than they spell and keep 80 tabs open just in case.
+UMB is a free, open-source Chrome extension for Windows x64 that keeps tab overload under control, helps you recover windows after a crash, and corrects spelling without sending your typing to a server. No UMB account or project server is required. The Windows storage companion and AI features are optional.
 
-**[Download the extension · 0.13.0 Open Beta](https://github.com/pvnc228/unfuck-my-browser/releases/download/v0.13.0-open-beta/umb-0.13.0-extension.zip)** · [All downloads](https://github.com/pvnc228/unfuck-my-browser/releases) · [Privacy](docs/privacy.md)
-
-Works offline in Chrome on Windows x64. No UMB account required. The Windows companion and AI features are optional.
-
-## Project status
-
-**UMB is at the MVP stage.** Version 0.13.0 is an open beta available only on GitHub. We're testing how tab management and typing assistance fit into everyday browsing. [What’s new in 0.13.0](docs/release.md) covers the redesigned popup, offline spelling improvements and optional editor completions. [Tell us what got in your way](https://github.com/pvnc228/unfuck-my-browser/issues).
+[Privacy notice](docs/privacy.md) · [Install, update and remove](docs/install.md) · [Backup and recovery](docs/backup.md) · [Limitations and known issues](docs/limitations.md) · [1.0.0 release notes](docs/release.md) · [Issues](https://github.com/pvnc228/unfuck-my-browser/issues)
 
 ## Get started
 
-1. Extract the extension ZIP into a folder you can leave in place.
-2. Open `chrome://extensions`, enable **Developer mode** and click **Load unpacked**.
-3. Choose the folder containing `manifest.json`. Pin UMB and open **Settings**.
+UMB 1.0.0 packages are unsigned and distributed through GitHub Releases only; Chrome Web Store distribution is deferred.
 
-Try the Open Beta in a separate Chrome profile first. In **Quick start**, type `ghbdtn` with the English keyboard layout. When `привет` appears, press **Tab**. You can also type `Hello` and accept `Hello world`. Both examples run locally.
+1. Download the release archive for the version you are installing and verify it against its `SHA256SUMS.txt`. Extract the extension archive into a permanent, empty local folder.
+2. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and choose the folder containing `manifest.json`.
+3. Pin UMB, open **Settings**, and review the privacy notice. Use a separate Chrome profile for evaluation.
+4. In **Quick start**, type `Hello` and press **Tab** to accept `Hello world`, or type `ghbdtn` with the English keyboard layout to see `привет`. The demo and local typing features run offline.
+
+Idle-tab discard and duplicate warnings start enabled; the initial idle delay is 30 minutes. AI is off by default. For session history and personal dictionary storage, set up a vault first and keep its recovery key separately. Read [installation and updates](docs/install.md) and [backup and recovery](docs/backup.md) before replacing or removing UMB.
+
+![UMB settings showing the offline Hello world suggestion in Chrome](docs/settings.png)
+
+## Help and credits
+
+Open **Help** from the popup or the Settings sidebar. The FAQ and **Credits and licences** work offline. Select a document to read the project notice, contributor list or a dependency licence. **Report a bug** opens a blank public GitHub issue in a new tab. Include the UMB version and steps to reproduce the problem. Keep private links, messages and keys out of the report.
 
 ## What it does
 
-**Keeps tabs out of the way.** UMB warns about duplicate tabs across windows. After 30 minutes of inactivity, it can unload a tab while keeping it in the tab strip. Click the tab to reload it. Exempt a tab or site from the popup. Exceptions last until you restart Chrome or reload UMB.
+### Tabs and cleanup
 
-**Helps you pick up where you left off.** Set up a vault to save windows, URLs and pinned tabs. After a crash, review what Chrome already restored before opening missing tabs. Snapshots cannot bring back unsent form text.
+UMB warns about duplicate tabs across windows. After 30 minutes of inactivity (configurable), it can unload an idle tab while keeping it in the tab strip; clicking the tab reloads it. Tabs with edits or detected interactive content, active, pinned, audible, loading, discarded or private-content tabs, and non-HTTP(S) pages are skipped. The guard skips forms and custom textbox/combobox ARIA roles (case-insensitive token roles), while other custom widgets without recognizable roles remain a heuristic limit. Exceptions are temporary and clear when Chrome restarts or UMB reloads.
 
-**Catches typing mistakes.** Get suggestions after a space, switch to automatic correction or turn it off. Press **Tab** to accept, **Esc** to dismiss and **Ctrl+Z** to undo a replacement. Choose English, Russian, German, French, Spanish or Italian dictionaries independently of the interface language. Keyboard layout correction works between English and Russian.
+**New in 1.0.0 — live cleanup suggestion.** When you open the popup, UMB inspects live tab metadata and the existing page guard, then shows the number of idle tabs eligible for safe discard and one **Discard idle tabs** button. The suggestion is hidden when the count is zero or the configured vault is locked. Opening the popup never discards anything; one click runs the same safety checks and reports confirmed and skipped counts. It does not change the automatic-discard setting, does not retain history, and makes no model call. The scan has a roughly two-second budget and omits tabs it cannot confirm.
 
-**Request an accented spelling.** Press **Ctrl+Shift+Period** just after the space following a word to request an accented spelling, then **Tab** to accept. For example, type `schon ` and request `schön`. Both spellings are valid, so typing a space alone leaves `schon` unchanged. The shortcut uses the physical period key on a US keyboard. It checks enabled dictionaries locally and stays silent if multiple accent variants match. Two-edit suggestions also require Tab, even in automatic mode. With learning enabled, immediately undoing an edit makes future corrections of that spelling require confirmation until you remove the entry or it becomes an exception.
+### Sessions and protection
 
-**Offers optional completions.** Use Chrome’s built-in model where available, a local server or a cloud provider. Choose which sites are allowed, set spending limits and review the prompt before sending it to an external model. Providers may charge for requests.
+Set up a vault to save HTTP(S) windows, URLs (including queries and fragments) and pinned tabs in encrypted storage. UMB keeps the five latest snapshots and one protected snapshot; private windows are skipped. Snapshots do not save unsent form text. After a crash, open **Sessions**, choose a snapshot, click **Compare**, and review which windows Chrome already restored before opening missing ones with **Open next window**. Finish with **Remove snapshot protection** or **I checked the windows** when a restore was interrupted.
 
-### Editor completions
+Choose a master password of at least 12 characters or the optional [Windows storage companion](docs/install.md#optional-windows-storage). Save the recovery key outside Chrome before confirming. Locking pauses automatic cleanup and dictionary learning; encrypted session capture can continue while locked. Locking does not erase stored records. See [Backup and recovery](docs/backup.md) for upgrade checklists, encrypted backups and recovery-key steps.
 
-Unlock the vault, configure an API provider, allow the site and save. At the end of a draft, press **Ctrl+Shift+Space** to preview the destination and prompt. Use **PgDn** to reach the end of a long preview and **PgUp** to review it. Press **Ctrl+Shift+Space** again to send once. The popup remains available if a site uses the shortcut.
+### Local typing assistance
 
-**Tab** inserts the highlighted suggestion, **Esc** dismisses it and **Ctrl+Z** undoes an insertion. Keep typing to cancel a pending suggestion. Cancellation cannot recall a request that has reached the provider.
+Spelling and keyboard-layout correction work offline in editable fields on HTTP and HTTPS pages. Choose English, Russian, German, French, Spanish or Italian dictionaries independently of the six interface languages. After a space, UMB can suggest a correction for **Tab**, correct automatically, or stay off. Press **Tab** to accept, **Esc** to dismiss and **Ctrl+Z** to undo. Two-edit suggestions always wait for **Tab**, even in automatic mode. Keyboard layout correction works between English and Russian.
 
-For automatic API requests, choose **Only listed sites**, enter exact hostnames, select **After 800 ms** or **Adaptive**, check the automatic sending option and confirm when saving. Each pause may cost money. Review the context and limits first. Masked prompts still wait for confirmation. Changes to model settings clear the checkbox. Save **Manual** to stop automatic requests.
+Press **Ctrl+Shift+Period** just after the space following a word to request an accented spelling such as `schön` for `schon`; press **Tab** to accept. The shortcut uses the physical period key on a US keyboard, checks enabled dictionaries locally, and stays silent when multiple accent variants match or a word is already valid. With learning enabled, immediately undoing an edit makes future replacements of that spelling require confirmation until you remove the entry or add it as an exception. The personal dictionary holds up to 512 entries in encrypted vault storage when protection is configured.
 
-### Site presets
+**New in 1.0.0 — optional candidate lists and local context ranking.** Turn on **Offer replacement options** in typing settings (off by default) to see up to five manual candidates after a space. The initial order keeps the baseline-first hybrid; use arrows to choose, **Tab** to insert, **Esc** to hide and **Ctrl+Z** to undo. A single candidate uses the existing tip. Candidate lists never make automatic edits and are disabled for known words. When an immediately preceding complete word is available in the same field and sentence, UMB may reorder equal-distance candidates using the bundled local table of hashed Tatoeba adjacent-word pair counts. Only that previous word is passed inside the extension to its local worker; field text is not sent to a model or server, saved or synced. URLs, domains, paths, numeric chunks, sentence boundaries and unsafe paste/IME/bulk input withhold context. There is no table downloader or tier selector: only the bundled table is used. See [Context table and notices](docs/context-table.md) and [Limitations](docs/limitations.md) for examples of ranking errors. In Italian, typing `la paëlla` can put `palla` ahead of `paella`. You can still select `paella` from the list.
 
-Open **Site presets** in model settings to edit a line, remove it, disable all presets or restore the defaults. Save your changes. Your own rule for the exact hostname takes priority. Global rules still apply. Presets describe the writing task and do not grant permission to send page text.
+Dictionary choices now live with typing settings and include **EN + RU only** and **All languages** shortcuts beside the individual dictionaries. A keyboard hint explains arrows/Tab/Escape/undo for candidate lists, conflict handling is explained, and open settings pages stay synchronized.
 
-Choose **Site context** separately to include a video title and channel on `www.youtube.com`, the reply preview in the active composer on `web.telegram.org`, the parent comment on `www.reddit.com` or the discussion title on `github.com`. On `mail.google.com` the email preset uses only your draft. On these five hosts the older context options also use only the draft. On other hosts **Site context** uses only the draft.
+### Optional AI completions
 
-Support is experimental. UMB looks for specific comment, reply and compose fields. It skips unrecognized fields and rich editors with multiple text nodes. Missing or ambiguous context falls back to the draft. Signed-in editors were tested with simulated pages. Check the manual preview before enabling automatic requests.
+AI is off until you unlock the vault, configure a provider and allow a site. Supported choices include Chrome's built-in model where available, a local Ollama or llama.cpp server, or an OpenAI-compatible, Anthropic or Gemini API endpoint. Choose **Only listed sites** with exact hostnames or **All sites except those listed**, review the privacy notice, and grant the provider's optional origin permission when prompted. Providers may charge for requests.
 
-![UMB settings with the offline demo and six dictionaries](docs/store-options.png)
+At the end of a draft, press **Ctrl+Shift+Space** to preview the destination and prompt. Use **PgUp/PgDn** to review a long preview and press **Ctrl+Shift+Space** again to send once, or **Esc** to cancel. **Tab** inserts the highlighted suggestion, **Esc** dismisses it and **Ctrl+Z** undoes an insertion. The popup can preview and complete when a site intercepts the shortcut. Cancellation cannot recall a request already received by a provider. In the popup, keyboard focus moves to **Send** when a preview becomes ready, returns to the invoking **Preview**/**Complete** control after Cancel or a blocked/unavailable result, and is not stolen when the vault locks.
 
-## Your data
+For API requests, manual mode is the default. To allow automatic sending, choose **Only listed sites**, select **After 800 ms** or **Adaptive**, check the automatic-sending option and confirm when saving. Each pause can send unfinished text, context and applicable site rules without a preview and may cost money. Masked prompts still require confirmation. Changing model settings clears automatic-send consent; save **Manual** or lock the vault to stop automatic requests. Use the **Requests and spending** fields to set per-minute, daily and monthly limits and cloud prices; a budget reserves the full context window plus 1,024 response tokens. Unknown costs block new cloud requests while a budget is enabled.
 
-UMB runs on HTTP and HTTPS pages to check for edits and offer typing help. AI starts off. Sensitive-field detection and masking can miss secrets, so check the preview before sending anything. [Read the privacy notice](docs/privacy.md).
+**Site presets and context.** Edit, disable or restore the built-in instructions for YouTube, Telegram Web, Reddit, GitHub and Gmail under **Site presets**; your own rule for the exact hostname takes priority, and global rules still apply. Presets describe the writing task and grant no permission to send page text. Choose **Completion context** separately: **Field text only**, up to three recent chat messages, page messages/thread heading, or **Site context** (video title and channel on `www.youtube.com`, reply preview on `web.telegram.org`, parent comment on `www.reddit.com`, discussion title on `github.com`; Gmail uses only the draft). On other hosts **Site context** uses only the draft. Editor support is experimental and skips unrecognized or rich multi-node editors; check the preview before enabling automatic requests.
 
-Protect sessions and personal words with a master password, or install the [optional Windows companion](docs/install.md#optional-windows-storage). Keep your recovery key separately. Export an encrypted backup before updating or removing UMB. A settings export contains preferences only.
+### New in 1.0.0 — local site rule packs
 
-## Tech stack
+With the vault unlocked, model settings include a data-only **Site rule pack** JSON import/export. A pack uses `umb.site-rules` version 1: a name/description and exact-host instruction lines, at most 16 KiB. Hostnames use a strict DNS-style grammar (letters, combining marks, digits, dots and hyphens; uppercase/IDN hosts are canonicalized). Wildcards, quotes, percent-encoded hosts, underscores, paths, ports and leading/trailing-hyphen labels are rejected consistently in Chrome and Node. Existing saved settings containing hosts outside this grammar are not auto-migrated; correct them before saving. Import validates the whole file, shows every new rule, rules already present, any built-in preset line a new exact-host rule would replace, and the resulting **Site rules** text. **Apply to site rules** only fills the text area; **Save model** is still required. Editing the rules, presets or preset switch invalidates the preview. **Download site rules** exports only your custom exact-host rules as `umb-site-rules.json`. Packs are data only: they cannot carry code, selectors, scripts, mode, allowlist, trigger, context, provider, key, budget or permissions changes, and they make no network call.
 
-- **TypeScript, HTML and CSS** power the Chrome Manifest V3 extension. Content scripts handle typing, and a background service worker manages tabs and sessions.
-- **Rust and WebAssembly** run the shared logic inside Chrome. The extension calls Rust through wasm-bindgen and uses Spellbook for local spelling checks.
-- **Rust on Windows** powers the optional Native Messaging host. It uses Windows DPAPI to protect vault keys.
+### New in 1.0.0 — one-step agent
 
-## Updates and source
+After unlocking the vault, configuring a provider and admitting the active tab's host, open the collapsed **Agent · one step** section in the popup. Enter a request of up to 1024 characters, choose **Preview request**, then **Send**; the preview shows the destination, model and masked request. If the model returns a supported plan, review its exact local targets and press **Run** to execute one action: open an HTTP(S) tab, close the active tab, close up to five matching non-pinned tabs, switch to a single matching tab, or report no supported action. Matching uses local tab titles and hosts; they are never sent to the model.
 
-Open Beta builds are unsigned and distributed through GitHub Releases. To update, replace the files in the same folder, click **Reload** in `chrome://extensions` and refresh open pages.
+Only your typed request and fixed planner instructions leave the device. Page text, selection, tab lists, URLs, titles, history and site rules are not included. The same site access, provider permission, vault lock and budget rules apply; provider permission is rechecked after budget reservation and before dispatch, releasing the hold/attempt count on denial or error. Requests, plans and local tab details stay in memory and are not saved; closing tabs cannot be undone. Pinned tabs are not closed, incognito and non-HTTP(S) pages are refused, and closing the popup, locking, saving settings, changing a target or revoking permission discards the plan. See [Limitations](docs/limitations.md) for known verification gaps.
 
-[Installation and checksums](docs/install.md) · [Build from source](docs/install.md#build-from-source) · [Report a bug](https://github.com/pvnc228/unfuck-my-browser/issues)
+## Settings, backup and portability
 
-Copyright © 2026 pvnc228. UMB is licensed under [GPL-3.0-or-later](LICENSE). [Third-party notices](NOTICE.txt).
+Chrome stores preferences locally. Under **Transfer settings** you can export or import a small versioned JSON file (version 2; legacy version 1 files are accepted with candidate lists off) or compare and apply selected fields through Chrome Sync. The portable fields are `automatic`, `warnings`, `seconds`, `mode`, `language`, `dictionaries` and `candidates`; defaults are not synced until changed, and syncing excludes credentials, session URLs and personal words. Settings JSON is readable plaintext and contains preferences only.
+
+The encrypted vault stores sessions, personal dictionary data and protected provider settings (API key, site allowlist, exact-host rules, presets, domains and usage/spending counters). **Download encrypted backup** under the unlocked vault creates a separate-password-protected `umb-backup.umb` file containing sessions and the personal dictionary, not model settings, site rules, keys or the recovery key. Keep backups and recovery keys separately; see [Backup and recovery](docs/backup.md). Chrome can retain copies of site lists and writing rules from older versions after an update, even across restarts. See the [privacy notice](docs/privacy.md).
+
+## Privacy and permissions
+
+UMB runs locally in Chrome. Content scripts on HTTP and HTTPS pages watch edits to offer typing help and inspect page structure to avoid discarding busy tabs; sensitive-field detection and masking can miss secrets, so check the preview before sending anything to a model. The extension uses `tabs`, `storage`, `alarms` and `idle` permissions; provider origins and `nativeMessaging` are optional and requested only when you choose those features. There is no UMB account, analytics service or project server, and no data is sold or used for advertising. Read the full [privacy notice](docs/privacy.md).
+
+## Tech stack and source
+
+- **TypeScript, HTML and CSS** implement the Chrome Manifest V3 extension. Content scripts handle typing and guard checks; a background service worker manages tabs, sessions, vault access and model requests.
+- **Rust and WebAssembly** run shared logic inside Chrome. The extension calls Rust through wasm-bindgen and uses Spellbook for local spelling checks.
+- **Rust on Windows** implements the optional Native Messaging host, which uses Windows DPAPI to protect vault key material.
+- **Local Tatoeba-derived data** supplies the bundled context reranking table (`extension/rerank.bin`, 1,891,123 bytes, SHA-256 `ff0463ee7e2f52ac2c538a87fa4744fd4b1691d87d7f7e2ee2b3b0db50c00e39`). [ATTRIBUTION.md](ATTRIBUTION.md) credits 9,836 public Tatoeba usernames; attribution accounting covers 4,437,976 contributing rows (4,355,173 credited CC BY, 50,354 verified CC0, 32,449 missing-author rows retained and disclosed, 0 unverified). See [NOTICE.txt](NOTICE.txt), [extension/rerank.NOTICE.txt](extension/rerank.NOTICE.txt), [docs/context-table.md](docs/context-table.md) and [docs/context-table-inputs.json](docs/context-table-inputs.json).
+
+Build instructions, pinned tool versions, LF source handling and archive checks are in [installation](docs/install.md#build-from-source). Release builds are unsigned and distributed through GitHub Releases only. Local builds use Rust 1.97.1, wasm-bindgen 0.2.130, Node 24.19.0, npm 11.17.0 and Python 3.13.3.
+
+## Updates, feedback and licence
+
+For a published update, back up the vault, close open UMB screens, replace the extracted files in the same folder, click **Reload** in `chrome://extensions` and refresh affected pages. Check that the extension ID and your data are intact. The Windows companion update and removal steps are in [installation](docs/install.md#optional-windows-storage). Do not change folders or switch between unpacked and store installs without accounting for the identity and storage change.
+
+Report bugs and privacy concerns through the project's [Issues tracker](https://github.com/pvnc228/unfuck-my-browser/issues) without posting private data, keys or personal URLs.
+
+Copyright © 2026 pvnc228. Original UMB code is licensed under [GPL-3.0-or-later](LICENSE). Third-party components and data retain their own terms; see [NOTICE.txt](NOTICE.txt), [ATTRIBUTION.md](ATTRIBUTION.md) and the files shipped in release archives.

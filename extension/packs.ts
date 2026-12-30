@@ -13,10 +13,13 @@ export class PackError extends Error {
   constructor(readonly reason: PackFailure) { super(reason); }
 }
 
+const hostCharacters = /^[\p{L}\p{M}\p{N}.-]+$/u;
+const canonicalHost = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$/;
+
 export function normalizeHost(host: string) {
-  if (/[/\\@?#:%]/.test(host)) throw Error();
+  if (!hostCharacters.test(host)) throw Error();
   const url = new URL("https://" + host);
-  if (!url.hostname || url.hostname.endsWith(".") || url.hostname.includes("*")) throw Error();
+  if (!canonicalHost.test(url.hostname)) throw Error();
   return url.hostname;
 }
 

@@ -3,6 +3,8 @@
 *.toml text eol=lf
 Cargo.lock text eol=lf
 *.json text eol=lf
+# Pinned Tatoeba metadata copy preserves exact CRLF bytes for hash verification.
+docs/context-table-inputs.json -text
 *.ts text eol=lf
 *.js text eol=lf
 *.mjs text eol=lf
@@ -10,6 +12,12 @@ Cargo.lock text eol=lf
 *.css text eol=lf
 *.py text eol=lf
 *.ps1 text eol=lf
+*.yml text eol=lf
+*.svg text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
 LICENSE text eol=lf
 NOTICE.txt text eol=lf
 docs/install.md text eol=lf

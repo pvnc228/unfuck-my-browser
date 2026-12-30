@@ -2,6 +2,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
+import { DIST_BYTE_CEILING, MAX_LINEAR_MEMORY_BYTES } from "./dist-budget.mjs";
 
 const rows = [
   "qwertyuiop",
@@ -146,10 +147,6 @@ const bytes = readdirSync(root, { recursive: true }).reduce((n, f) => {
 }, 0);
 const p95 = times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1];
 console.log({ cold, p95, linear: memory.buffer.byteLength, bytes });
-assert(memory.buffer.byteLength <= 96 * 1024 ** 2);
-// Explicit P20.3 contextual reranking budget (29 December 2026): previous working-tree
-// dist 9,985,489 + packaged context table 1,891,123 + rerank.NOTICE.txt 2,018
-// + measured WASM/JS growth 153,319 = 12,031,949, plus 100 KiB review headroom.
-const contextBudget = 9985489 + 1891123 + 2018 + 153319 + 100 * 1024;
-assert(bytes <= contextBudget);
+assert(memory.buffer.byteLength <= MAX_LINEAR_MEMORY_BYTES);
+assert(bytes <= DIST_BYTE_CEILING);
 lex.free();

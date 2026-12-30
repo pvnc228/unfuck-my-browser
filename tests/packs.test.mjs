@@ -64,6 +64,43 @@ test("host and line grammar matches existing domains normalization", () => {
   }
 });
 
+test("host normalization rejects wildcard, invalid characters and browser-encoded hosts", () => {
+  const invalid = [
+    "*.example.org", "example.*", "exa*mple.org", "%2A.example.org",
+    'b"d.example.org', "b'd.example.org", "b`d.example.org",
+    "x<y.example.org", "x>y.example.org",
+    "example.org/path", "example.org\\x", "user@example.org", "example.org?x",
+    "example.org#x", "example.org:8080", "exa%6Dple.org", "exa%2Ample.org",
+    "example.org;x", "example.org,x", "example.org|evil", "example.org^x",
+    "example.org[1]", "example.org{1}", "example.org(1)", "example.org=1",
+    "example.org&x", "example.org$x", "example.org!x", "example.org+x", "example.org~x",
+    "example.org_extra", "exa mple.org", "exa\tmple.org", "exa\nmple.org",
+    "exa\rmple.org", "exa\u0000mple.org", "exa\u001fmple.org", "exa\u007fmple.org",
+    "exa\u0085mple.org", "exa\u00a0mple.org",
+    "example.org.", ".example.org", "example..org", "-example.org", "example-.org",
+    "example.-org", "", "   "
+  ];
+  for (const host of invalid) {
+    assert.throws(() => normalizeHost(host), Error, `normalizeHost ${JSON.stringify(host)}`);
+    rejects({ ...valid, rules: [{ host, instruction: "Use" }] }, `parsePack ${JSON.stringify(host)}`);
+    if (!/\s/.test(host)) {
+      assert.throws(() => parseDomainLines(`${host} Use`), Error, `parseDomainLines ${JSON.stringify(host)}`);
+      assert.throws(() => exportPack(`${host} Use`), Error, `exportPack ${JSON.stringify(host)}`);
+    }
+  }
+  for (const [host, normalized] of [
+    ["Example.COM", "example.com"],
+    ["Bücher.example", "xn--bcher-kva.example"],
+    ["xn--bcher-kva.example", "xn--bcher-kva.example"],
+    ["sub.example.org", "sub.example.org"],
+    ["localhost", "localhost"],
+    ["127.0.0.1", "127.0.0.1"]
+  ]) {
+    assert.equal(normalizeHost(host), normalized);
+    assert.equal(parseDomainLines(`${host} Use`)[0], `${normalized} Use`);
+  }
+});
+
 test("parsePack rejects invalid envelopes, metadata, strings, hosts and duplicates", () => {
   for (const text of ["", "{", "null", "[]", '"text"', "1", "true", "{]"]) {
     assert.throws(() => parsePack(text), Error, text);
