@@ -2,7 +2,7 @@ import { presets } from "./presets.js";
 import { exportPack, maxPackBytes, mergePack, PackError, parsePack, type MergeResult } from "./packs.js";
 import { endpoint, routerBase, routerPrices } from "./providers.js";
 import type { Config } from "./models.js";
-import { t } from "./messages.js";
+import { numberError, t } from "./messages.js";
 
 export function modelSettings(panel: HTMLElement) {
   const control = (name: string) => panel.querySelector<HTMLInputElement>("#ai-" + name)!;
@@ -231,12 +231,14 @@ export function modelSettings(panel: HTMLElement) {
     try {
       for (const name of fields) {
         const input = control(name);
-        if (!input.reportValidity()) throw Error();
-        if (input.value) {
-          const value = Math.round(input.valueAsNumber * scale(name));
-          if (value / scale(name) !== input.valueAsNumber) throw Error();
-          config[name] = value;
+        const value = Math.round(input.valueAsNumber * scale(name));
+        if (!input.validity.valid || (input.value && value / scale(name) !== input.valueAsNumber)) {
+          status.textContent = numberError(input);
+          button.disabled = false;
+          input.focus();
+          return;
         }
+        if (input.value) config[name] = value;
       }
       if (config.mode !== "off" && config.kind !== "builtin") {
         const url = endpoint(config);

@@ -4,7 +4,7 @@ import { agentPanel } from "./agent-panel.js";
 import { vaultPanel } from "./vault-panel.js";
 import { address, keys, settings } from "./settings.js";
 import { check } from "./client.js";
-import { t } from "./messages.js";
+import { numberError, t } from "./messages.js";
 import { boot } from "./welcome.js";
 
 // Privileged ports require the exact options URL, including after navigation.
@@ -139,6 +139,11 @@ async function initialize() {
     const limit = () => { duration.max = String(Math.floor(0xffffffff / Number(unit.value))); };
     limit();
     unit.onchange = limit;
+    duration.oninvalid = event => {
+      event.preventDefault();
+      notice.textContent = numberError(duration);
+      duration.focus();
+    };
     document.querySelector("form")!.onsubmit = async event => {
       event.preventDefault();
       try {

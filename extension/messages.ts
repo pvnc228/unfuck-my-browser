@@ -3,6 +3,10 @@ type Values = Record<string, string | number>;
 
 const messages: Record<Language, Record<string, string>> = {
   en: {
+    "number.integerRange": "{field} — Enter a whole number from {min} to {max}.",
+    "number.integerMin": "{field} — Enter a whole number of at least {min}.",
+    "number.decimalRange": "{field} — Enter a number from {min} to {max} with up to six decimal places.",
+    "number.decimalMin": "{field} — Enter a number of at least {min} with up to six decimal places.",
     "mode.locked": "Model unavailable",
     "mode.off": "Model off",
     "mode.manual": "Manual",
@@ -174,6 +178,10 @@ const messages: Record<Language, Record<string, string>> = {
     "dictionary.error": "Could not update the dictionary. Check access, the limit, and the word (4–32 letters from one alphabet, with only the first letter capitalized)."
   },
   de: {
+    "number.integerRange": "{field} — Gib eine ganze Zahl zwischen {min} und {max} ein.",
+    "number.integerMin": "{field} — Gib eine ganze Zahl ab {min} ein.",
+    "number.decimalRange": "{field} — Gib eine Zahl zwischen {min} und {max} mit bis zu sechs Nachkommastellen ein.",
+    "number.decimalMin": "{field} — Gib eine Zahl ab {min} mit bis zu sechs Nachkommastellen ein.",
     "mode.locked": "Modell nicht verfügbar",
     "mode.off": "Modell aus",
     "mode.manual": "Manuell",
@@ -345,6 +353,10 @@ const messages: Record<Language, Record<string, string>> = {
     "dictionary.error": "Wörterbuch konnte nicht aktualisiert werden. Prüfe Zugriff, Limit und Wort (4–32 Buchstaben aus einem Alphabet, nur der erste groß)."
   },
   es: {
+    "number.integerRange": "{field} — Introduce un número entero entre {min} y {max}.",
+    "number.integerMin": "{field} — Introduce un número entero mayor o igual que {min}.",
+    "number.decimalRange": "{field} — Introduce un número entre {min} y {max} con hasta seis decimales.",
+    "number.decimalMin": "{field} — Introduce un número mayor o igual que {min} con hasta seis decimales.",
     "mode.locked": "Modelo no disponible",
     "mode.off": "Modelo desactivado",
     "mode.manual": "Manual",
@@ -516,6 +528,10 @@ const messages: Record<Language, Record<string, string>> = {
     "dictionary.error": "No se pudo actualizar el diccionario. Revisa el acceso, el límite y la palabra (4–32 letras de un mismo alfabeto, solo la primera en mayúscula)."
   },
   it: {
+    "number.integerRange": "{field} — Inserisci un numero intero tra {min} e {max}.",
+    "number.integerMin": "{field} — Inserisci un numero intero pari o superiore a {min}.",
+    "number.decimalRange": "{field} — Inserisci un numero tra {min} e {max} con al massimo sei decimali.",
+    "number.decimalMin": "{field} — Inserisci un numero pari o superiore a {min} con al massimo sei decimali.",
     "mode.locked": "Modello non disponibile",
     "mode.off": "Modello disattivato",
     "mode.manual": "Manuale",
@@ -687,6 +703,10 @@ const messages: Record<Language, Record<string, string>> = {
     "dictionary.error": "Impossibile aggiornare il dizionario. Controlla l’accesso, il limite e la parola (4–32 lettere di un solo alfabeto, solo la prima maiuscola)."
   },
   fr: {
+    "number.integerRange": "{field} — Saisissez un entier entre {min} et {max}.",
+    "number.integerMin": "{field} — Saisissez un entier supérieur ou égal à {min}.",
+    "number.decimalRange": "{field} — Saisissez un nombre entre {min} et {max} avec six décimales au maximum.",
+    "number.decimalMin": "{field} — Saisissez un nombre supérieur ou égal à {min} avec six décimales au maximum.",
     "mode.locked": "Modèle indisponible",
     "mode.off": "Modèle désactivé",
     "mode.manual": "Manuel",
@@ -858,6 +878,10 @@ const messages: Record<Language, Record<string, string>> = {
     "dictionary.error": "Impossible de mettre à jour le dictionnaire. Vérifiez l’accès, la limite et le mot (4 à 32 lettres d’un seul alphabet, seule la première en majuscule)."
   },
   ru: {
+    "number.integerRange": "{field} — Введите целое число от {min} до {max}.",
+    "number.integerMin": "{field} — Введите целое число не меньше {min}.",
+    "number.decimalRange": "{field} — Введите число от {min} до {max}, не более шести знаков после запятой.",
+    "number.decimalMin": "{field} — Введите число не меньше {min}, не более шести знаков после запятой.",
     "mode.locked": "Модель недоступна",
     "mode.off": "Модель выключена",
     "mode.manual": "Вручную",
@@ -1039,6 +1063,17 @@ export function setLanguage(lang: string) {
 
 export function formatDate(date: Date) {
   return date.toLocaleString(active);
+}
+
+export function numberError(input: HTMLInputElement) {
+  const key = input.step === "0.000001"
+    ? (input.max ? "number.decimalRange" : "number.decimalMin")
+    : (input.max ? "number.integerRange" : "number.integerMin");
+  const format = new Intl.NumberFormat(active, { maximumFractionDigits: 6, useGrouping: false });
+  return t(key, {
+    field: input.labels![0].textContent!.trim(),
+    min: format.format(Number(input.min)), max: format.format(Number(input.max))
+  });
 }
 
 export function t(key: string, values: Values = {}) {

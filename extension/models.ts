@@ -1,6 +1,7 @@
 import { siteRules, presets } from "./presets.js";
 import { normalizeHost, parseDomainLines } from "./packs.js";
 import { setLanguage, t } from "./messages.js";
+import { locale } from "./languages.js";
 import init, { admits, mask, completion, pause, agent_prompt } from "./generated/umb_wasm.js";
 import { endpoint, generate, type Provider } from "./providers.js";
 import { address } from "./settings.js";
@@ -152,7 +153,7 @@ function requestModel(config: Config, text: string, abort: AbortSignal,
 
 async function loadLanguage() {
   const { language } = await chrome.storage.local.get("language");
-  setLanguage(typeof language === "string" ? language : chrome.i18n.getUILanguage());
+  setLanguage(locale(typeof language === "string" ? language : "auto", chrome.i18n.getUILanguage()));
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
