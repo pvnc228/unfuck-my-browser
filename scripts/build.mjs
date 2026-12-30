@@ -44,7 +44,8 @@ for (const name of ["LICENSE", "NOTICE.txt", "ATTRIBUTION.md"]) {
   copyFileSync(name, join("dist", name));
 }
 const licences = assets.filter(name => name.endsWith(".license"));
-const metadata = JSON.parse(execFileSync("cargo", ["metadata", "--offline", "--locked", "--format-version", "1"],
+// The WASM build alone does not populate native dependency licences on a fresh runner.
+const metadata = JSON.parse(execFileSync("cargo", ["metadata", "--locked", "--format-version", "1"],
   { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }));
 assets.push("notices");
 for (const pkg of metadata.packages.filter(pkg => pkg.source)) {
