@@ -192,4 +192,7 @@ test("workflow publishes only on pushed tags and keeps stable and beta release n
   assert.match(workflow, /node scripts\/release_notes\.mjs --tag "\$env:GITHUB_REF_NAME" --output "bundle\/release\.md"/);
   assert.doesNotMatch(workflow, /Copy-Item docs\/release\.md/);
   assert.match(workflow, /sort SHA256SUMS\.txt \| diff - actual/);
+  assert.ok(workflow.includes('git/ref/tags/$tag"'));
+  assert.ok(workflow.includes('git/tags/${ref#tag }"'));
+  assert.ok(workflow.includes('if [[ "$ref" != "commit $GITHUB_SHA" ]]; then'));
 });

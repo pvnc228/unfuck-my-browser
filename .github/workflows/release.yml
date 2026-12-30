@@ -81,7 +81,14 @@ jobs:
           files=("umb-$v-extension.zip" "umb-$v-source.zip" "umb-$v-windows-x64.zip")
           sha256sum "${files[@]}" | sort > actual
           sort SHA256SUMS.txt | diff - actual
-          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object | .type + " " + .sha')
+          if [[ "$ref" == "tag "* ]]; then
+            ref=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/${ref#tag }" --jq '.object | .type + " " + .sha')
+          fi
+          if [[ "$ref" != "commit $GITHUB_SHA" ]]; then
+            echo "::error::Tag $tag does not point to the build commit $GITHUB_SHA"
+            exit 1
+          fi
           if [[ "$suffix" == "-open-beta" ]]; then
             title="Unfuck My Browser $v — Open Beta"
           else
